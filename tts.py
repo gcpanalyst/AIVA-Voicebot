@@ -1,5 +1,6 @@
 import base64
 import edge_tts
+import re
 
 VOICE_MAP = {
     "en": "en-IN-NeerjaNeural",
@@ -61,6 +62,23 @@ class TextToSpeech:
     async def generate_speech_edge(self, text, language="en", emotion="neutral", intensity=5):
         """Generate speech using Edge-TTS Indian voices based on detected language and requested emotion"""
         try:
+            # Auto-detect script in text to override mismatched languages
+            # E.g. User spoke Hinglish (Lingua detected 'en') but LLM replied in Devanagari
+            if re.search(r'[\u0900-\u097F]', text):
+                language = "hi"
+            elif re.search(r'[\u0B80-\u0BFF]', text):
+                language = "ta"
+            elif re.search(r'[\u0C00-\u0C7F]', text):
+                language = "te"
+            elif re.search(r'[\u0C80-\u0CFF]', text):
+                language = "kn"
+            elif re.search(r'[\u0D00-\u0D7F]', text):
+                language = "ml"
+            elif re.search(r'[\u0980-\u09FF]', text):
+                language = "bn"
+            elif re.search(r'[\u0A80-\u0AFF]', text):
+                language = "gu"
+
             voice = VOICE_MAP.get(language, "en-IN-NeerjaNeural")
             settings = EMOTION_SETTINGS.get(emotion, EMOTION_SETTINGS["neutral"])
             

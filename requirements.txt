@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+websockets
+python-dotenv
+google-genai
+ollama
+numpy
+torch
+torchaudio
+pydub
+static_ffmpeg
+mlx-whisper
+silero-vad
+transformers
+edge-tts
+lingua-language-detector

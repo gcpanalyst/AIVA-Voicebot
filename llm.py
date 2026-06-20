@@ -42,6 +42,31 @@ class LLMProvider:
         elif self.provider == "ollama":
             print(f"Configured to use local Ollama model: {self.ollama_model_name}")
 
+    async def warmup(self):
+        """
+        Send a dummy request to load the model into VRAM/memory. 
+        This heavily reduces the Time-To-First-Token (TTFT) latency for the very first actual user request.
+        """
+        print("Warming up LLM model in memory...")
+        try:
+            self.initialize_client()
+            if self.provider == "gemini":
+                if self.client:
+                    await self.client.aio.models.generate_content(
+                        model=self.gemini_model_name,
+                        contents="Warmup."
+                    )
+            else:
+                async_client = ollama.AsyncClient()
+                await async_client.chat(
+                    model=self.ollama_model_name,
+                    messages=[{"role": "user", "content": "Warmup."}],
+                    stream=False
+                )
+            print("✅ LLM Warmup complete.")
+        except Exception as e:
+            print(f"⚠️ LLM Warmup failed or skipped: {e}")
+
     async def get_response_stream(
         self,
         user_text,

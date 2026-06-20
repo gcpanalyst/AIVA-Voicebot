@@ -1,7 +1,8 @@
 // WebSocket connection management
 let ws;
-const host = window.location.host || "localhost:8000";
-const socketUrl = `ws://${host}/ws`;
+const host = window.location.host || "127.0.0.1:8000";
+const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+const socketUrl = `${protocol}//${host}/ws`;
 
 // App states
 let appState = "idle"; // "idle" | "listening" | "thinking" | "speaking"
@@ -38,15 +39,35 @@ const voiceSelect = document.getElementById("voice-select"); // Kept to avoid JS
 const wave = document.getElementById("wave");
 const liveSubtitleContainer = document.getElementById("live-subtitle-container");
 const liveSubtitle = document.getElementById("live-subtitle");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
 
 // -----------------------------------------------------------------
 // INITIALIZATION
 // -----------------------------------------------------------------
 
+let audioUnlocked = false;
+
+function unlockAudio() {
+    if (audioUnlocked) return;
+    const silentAudio = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
+    silentAudio.play().then(() => {
+        audioUnlocked = true;
+        console.log("Audio unlocked successfully");
+    }).catch(() => {
+        console.log("Audio unlock pending...");
+    });
+}
+
 function init() {
     setupWebSocket();
     setupSpeechRecognition();
     setupEventListeners();
+    
+    // Attempt to unlock audio on first interaction
+    document.body.addEventListener('click', unlockAudio, { once: true });
+    document.body.addEventListener('touchstart', unlockAudio, { once: true });
+    document.body.addEventListener('keydown', unlockAudio, { once: true });
 }
 
 // -----------------------------------------------------------------
@@ -110,38 +131,22 @@ function playNextAudioChunk() {
     
     activeAudio.onended = () => {
         activeAudio = null;
-        if (typeInterval) {
-            clearInterval(typeInterval);
-            typeInterval = null;
-            if (currentTypeState && currentTypeState.index < currentTypeState.chars.length) {
-                const remaining = currentTypeState.chars.slice(currentTypeState.index).join('');
-                appendAssistantChunk(remaining + " ");
-            }
-        }
         playNextAudioChunk();
     };
     
     activeAudio.onerror = (e) => {
         console.error("Audio playback error:", e);
         activeAudio = null;
-        if (typeInterval) {
-            clearInterval(typeInterval);
-            typeInterval = null;
-        }
-        if (text) appendAssistantChunk(text + " ");
         playNextAudioChunk();
     };
     
     activeAudio.onplay = () => {
-        if (text) {
-            simulateTyping(text, activeAudio.duration);
-        }
+        // Text is already appended as chunks arrive
     };
     
     activeAudio.play().catch(err => {
-        console.error("Playback failed:", err);
+        console.error("Playback failed (likely autoplay policy):", err);
         activeAudio = null;
-        if (text) appendAssistantChunk(text + " ");
         playNextAudioChunk();
     });
 }
@@ -184,10 +189,7 @@ function setupWebSocket() {
             appendUserMessage(data.text);
         } else if (data.type === "chunk") {
             setUIState("speaking");
-            // We just store the incoming text chunks to the global text buffer,
-            // we do NOT append to the UI instantly anymore.
-            // The audio playback will trigger the simulation of typing.
-            // appendAssistantChunk(data.text);
+            appendAssistantChunk(data.text);
         } else if (data.type === "audio_chunk") {
             console.log("AUDIO CHUNK RECEIVED");
             setUIState("speaking");
@@ -405,6 +407,36 @@ function stopAllSpeech() {
 // FLOW & BUSINESS LOGIC
 // -----------------------------------------------------------------
 
+async function sendTextToServer(text) {
+    if (!text.trim()) return;
+    
+    // Explicitly try unlocking audio when they send text
+    unlockAudio();
+    
+    stopMediaRecorderAndContext();
+    stopAllSpeech();
+    isStreamFinished = false;
+
+    // Remove welcome message and append user text locally
+    const welcomeMsg = document.getElementById("welcome-msg");
+    if (welcomeMsg) welcomeMsg.remove();
+    appendUserMessage(text);
+    
+    setUIState("thinking");
+
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+            type: "text",
+            text: text,
+            voice: selectedVoiceName
+        }));
+    } else {
+        console.error("WebSocket is not open. Cannot send text.");
+        setUIState("idle");
+        appendSystemMessage("Connection error. Please try again.");
+    }
+}
+
 async function sendAudioBlobToServer(audioBlob) {
     stopMediaRecorderAndContext();
     stopAllSpeech(); // Cancel any delayed speech
@@ -492,11 +524,38 @@ function setupEventListeners() {
         selectedVoiceName = e.target.value;
         localStorage.setItem("SHREY-AVA-preferred-voice", selectedVoiceName);
     };
+
+    if (chatForm && chatInput) {
+        // Prevent default submission and explicitly handle text logic
+        chatForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const text = chatInput.value.trim();
+            if (text) {
+                sendTextToServer(text);
+                chatInput.value = "";
+            }
+        });
+        
+        // Also handle pressing Enter purely explicitly, just in case mobile keyboards cause issues
+        chatInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                const text = chatInput.value.trim();
+                if (text) {
+                    sendTextToServer(text);
+                    chatInput.value = "";
+                }
+            }
+        });
+    }
 }
 
 function enableControls(enabled) {
     toggleMicBtn.disabled = !enabled;
     orb.parentElement.disabled = !enabled;
+    if (chatInput) chatInput.disabled = !enabled;
+    const chatSubmit = document.getElementById("chat-submit");
+    if (chatSubmit) chatSubmit.disabled = !enabled;
 }
 
 // -----------------------------------------------------------------

@@ -71,9 +71,7 @@ source .venv/bin/activate
 Install all Python library dependencies, including the Apple Silicon-optimized libraries (`mlx-whisper`, `silero-vad`, `lingua-language-detector`, and `fastapi` stack):
 
 ```bash
-pip install -r Trainer/requirements.txt
-# Alternatively, install key packages individually if requirements are split:
-pip install fastapi uvicorn websockets python-dotenv mlx-whisper silero-vad lingua-language-detector edge-tts numpy pydub static-ffmpeg google-genai ollama torch torchaudio
+pip install -r requirements.txt
 ```
 
 ---
@@ -109,7 +107,7 @@ OLLAMA_MODEL="gemma3:12b"         # Options: "gemma3:12b", "llama3.1:8b"
 
 # --- Speech to Text Settings ---
 STT_PROVIDER="whisper"             # Options: "whisper"
-```cd 
+```
 
 ---
 

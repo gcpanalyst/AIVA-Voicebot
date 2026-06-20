@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI):
     from llm import LLMProvider
     llm_orchestrator = LLMProvider()
     llm_orchestrator.initialize_client()
+    await llm_orchestrator.warmup()  # Eagerly load the LLM into VRAM to eliminate 1st-turn latency
     
     # 3. Load and warm up Indic-TTS engine (now Edge-TTS based, no pre-loading/warming up required)
     from tts import TextToSpeech
@@ -99,15 +100,18 @@ class StreamingTTSHandler:
         self.buffer = ""
         self.sentence_pattern = re.compile(r'([^.!?,\n\u0964\u0965]+[.!?,\n\u0964\u0965]+)')
         self.queue = asyncio.Queue()
-        self.tts_task = asyncio.create_task(self._process_queue())
+        self.send_queue = asyncio.Queue()
+        self.generate_task = asyncio.create_task(self._generate_loop())
+        self.send_task = asyncio.create_task(self._send_loop())
 
-    async def _process_queue(self):
+    async def _generate_loop(self):
         # A simple regex to strip out common emojis and emoticon characters
         emoji_pattern = re.compile(r'[\U00010000-\U0010ffff]|\u263a|\u2639|[\u2700-\u27bf]')
 
         while True:
             item = await self.queue.get()
             if item is None:  # Stop signal
+                self.send_queue.put_nowait(None)
                 break
                 
             sentence, emotion, intensity = item
@@ -119,25 +123,40 @@ class StreamingTTSHandler:
                 self.queue.task_done()
                 continue
             
-            print(f"Synthesizing sentence ({self.language}) [Emotion: {emotion}, Intensity: {intensity}]: '{sentence_stripped}'")
-            audio_b64 = await tts_engine.generate_speech_edge(
-                sentence_stripped,
-                self.language,
-                emotion=emotion,
-                intensity=intensity
+            print(f"Queueing concurrent TTS task ({self.language}): '{sentence_stripped}'")
+            # Start generation concurrently without waiting for the previous one to finish!
+            task = asyncio.create_task(
+                tts_engine.generate_speech_edge(
+                    sentence_stripped,
+                    self.language,
+                    emotion=emotion,
+                    intensity=intensity
+                )
             )
+            # Put the future into the send queue to maintain chronological order
+            self.send_queue.put_nowait((sentence_stripped, task))
+            self.queue.task_done()
+
+    async def _send_loop(self):
+        while True:
+            item = await self.send_queue.get()
+            if item is None:
+                break
+                
+            sentence_stripped, task = item
+            # Await the task here. Ensures we send them to the client in correct order
+            audio_b64 = await task
             audio_format = "mp3"
                 
             if audio_b64:
-                print(f"Sending audio chunk for: '{sentence_stripped}'")
-                print("AUDIO SENT:", sentence_stripped)
+                print(f"AUDIO SENT: '{sentence_stripped}'")
                 await self.ws.send_json({
                     "type": "audio_chunk",
                     "audio": audio_b64,
                     "text": sentence_stripped,
                     "format": audio_format
                 })
-            self.queue.task_done()
+            self.send_queue.task_done()
 
     async def handle_chunk(self, text_chunk: str, emotion: str = "neutral", intensity: int = 5):
         self.buffer += text_chunk
@@ -154,8 +173,9 @@ class StreamingTTSHandler:
         if remaining:
             self.queue.put_nowait((remaining, emotion, intensity))
         self.buffer = ""
-        self.queue.put_nowait(None)  # Signal to stop the TTS task
-        await self.tts_task  # Wait for all TTS generation to finish
+        self.queue.put_nowait(None)  # Signal to stop the TTS tasks
+        await self.generate_task
+        await self.send_task  # Wait for all TTS sends to finish
 
 # ------------------------
 # WEBSOCKET
@@ -169,11 +189,75 @@ async def websocket_endpoint(ws: WebSocket):
 
     print(f"Client connected, session_id: {session_id}")
 
+    current_task = None
+
+    async def process_request(user_text, language):
+        try:
+            # Send status update
+            await ws.send_json({
+                "type": "status",
+                "status": "thinking"
+            })
+
+            full_reply = []
+            last_emotion = "neutral"
+            last_intensity = 5
+            tts_handler = StreamingTTSHandler(ws, language=language)
+
+            try:
+                # Fetch response streaming generator directly from the LLM Provider
+                async for chunk_data in llm_orchestrator.get_response_stream(user_text, session_id, language=language):
+                    text_chunk = chunk_data["text"]
+                    emotion = chunk_data["emotion"]
+                    intensity = chunk_data["intensity"]
+                    last_emotion = emotion
+                    last_intensity = intensity
+                    
+                    full_reply.append(text_chunk)
+                    await ws.send_json({
+                        "type": "chunk",
+                        "text": text_chunk
+                    })
+                    await tts_handler.handle_chunk(text_chunk, emotion=emotion, intensity=intensity)
+                
+                # Finalize remaining text in TTS handler
+                await tts_handler.finalize(emotion=last_emotion, intensity=last_intensity)
+
+                reply = "".join(full_reply)
+                print(f"BOT [{last_emotion} (Intensity: {last_intensity})]: {reply}")
+
+                await ws.send_json({
+                    "type": "done",
+                    "text": reply,
+                    "audio": None
+                })
+            except asyncio.CancelledError:
+                print("Task cancelled. Stopping TTS generator...")
+                tts_handler.generate_task.cancel()
+                tts_handler.send_task.cancel()
+                raise
+
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"Streaming error: {e}")
+            await ws.send_json({
+                "type": "error",
+                "text": f"Error: {str(e)}"
+            })
+
     try:
-
         while True:
-
             data = await ws.receive_text()
+
+            # Cancel ongoing generation if a new message comes in (concurrency fix)
+            if current_task and not current_task.done():
+                print("Interrupting current generation...")
+                current_task.cancel()
+                try:
+                    await current_task
+                except asyncio.CancelledError:
+                    pass
 
             payload = json.loads(data)
             payload_type = payload.get("type", "text")
@@ -181,7 +265,11 @@ async def websocket_endpoint(ws: WebSocket):
             user_text = ""
             language = "en"
 
-            if payload_type == "audio":
+            if payload_type == "text":
+                user_text = payload.get("text", "").strip()
+                if not user_text:
+                    continue
+            elif payload_type == "audio":
                 audio_b64 = payload.get("audio")
                 if not audio_b64:
                     continue
@@ -240,59 +328,15 @@ async def websocket_endpoint(ws: WebSocket):
                     language = lang.iso_code_639_1.name.lower()
                     print(f"Lingua language detection: {language}")
 
-      
-
             print(f"\nUSER: {user_text}")
 
-            # Send status update
-            await ws.send_json({
-                "type": "status",
-                "status": "thinking"
-            })
-
-            try:
-                full_reply = []
-                last_emotion = "neutral"
-                last_intensity = 5
-                tts_handler = StreamingTTSHandler(ws, language=language)
-
-                # Fetch response streaming generator directly from the LLM Provider
-                async for chunk_data in llm_orchestrator.get_response_stream(user_text, session_id, language=language):
-                    text_chunk = chunk_data["text"]
-                    emotion = chunk_data["emotion"]
-                    intensity = chunk_data["intensity"]
-                    last_emotion = emotion
-                    last_intensity = intensity
-                    
-                    full_reply.append(text_chunk)
-                    await ws.send_json({
-                        "type": "chunk",
-                        "text": text_chunk
-                    })
-                    await tts_handler.handle_chunk(text_chunk, emotion=emotion, intensity=intensity)
-                
-                # Finalize remaining text in TTS handler
-                await tts_handler.finalize(emotion=last_emotion, intensity=last_intensity)
-
-                reply = "".join(full_reply)
-                print(f"BOT [{last_emotion} (Intensity: {last_intensity})]: {reply}")
-
-                await ws.send_json({
-                    "type": "done",
-                    "text": reply,
-                    "audio": None
-                })
-
-            except Exception as e:
-                print(f"Streaming error: {e}")
-                await ws.send_json({
-                    "type": "error",
-                    "text": f"Error: {str(e)}"
-                })
+            # Fire off the generation as an independent task so we can instantly read the next incoming message
+            current_task = asyncio.create_task(process_request(user_text, language))
 
     except WebSocketDisconnect:
-
         print("Client disconnected")
+        if current_task and not current_task.done():
+            current_task.cancel()
 
 # ------------------------
 # HEALTH CHECK

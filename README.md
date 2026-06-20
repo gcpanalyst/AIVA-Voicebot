@@ -91,6 +91,19 @@ ollama run llama3.1:8b
 
 ---
 
+### Step 5: Pre-download STT Models (Optional)
+By default, the server will download the required speech-to-text model on the first run. To avoid waiting during your first interaction, you can pre-download it using the Hugging Face CLI:
+
+```bash
+# Pre-download the default MLX Whisper model (~1.6 GB)
+huggingface-cli download mlx-community/whisper-large-v3-turbo
+
+# If you configure STT_PROVIDER="seamless" in your .env, download this instead:
+huggingface-cli download ai4bharat/indic-seamless
+```
+
+---
+
 ## ⚙️ Configuration (.env Setup)
 
 Create a `.env` file in the root directory (`LIvekitAIVoice/.env`) to customize your LLM provider and default models:

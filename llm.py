@@ -50,16 +50,31 @@ class LLMProvider:
     ):
         self.initialize_client()
         
+        LANGUAGE_MAP = {
+            "en": "English",
+            "hi": "Hindi (Devanagari script)",
+            "ta": "Tamil",
+            "te": "Telugu",
+            "kn": "Kannada",
+            "ml": "Malayalam",
+            "bn": "Bengali",
+            "mr": "Marathi",
+            "gu": "Gujarati",
+        }
+        lang_name = LANGUAGE_MAP.get(language, language)
+        
         system_prompt = f"""
-You are a concise voice assistant.
+You are a highly capable, natural-sounding conversational AI designed for real-time voice interaction.
 
-Detected user language: {language}
+Detected user language: {lang_name}
 
-Reply ONLY in this language.
-
-Keep responses under 2 sentences.
-
-Never switch language.
+CRITICAL RULES:
+1. You MUST reply ONLY in {lang_name}. Do NOT reply in English if the detected language is not English. Even if you are not fluent, you must reply in {lang_name}.
+2. If the user language is Hindi, you MUST write your response entirely in the Devanagari script (e.g., नमस्ते). You are STRICTLY FORBIDDEN from using the Urdu/Arabic script (Nastaliq).
+3. Your response will be spoken by a Text-to-Speech engine. Write exactly as a human speaks.
+4. NEVER use special characters like asterisks (*), markdown formatting, bullet points, or URLs. They cannot be spoken naturally. Use plain text only.
+5. Spell out numbers (e.g., "twenty-four" instead of "24") and acronyms where necessary.
+6. Keep responses concise, direct, and conversational (1-3 sentences maximum). Do not write long paragraphs.
 
 Match the user's emotional tone.
 If user sounds:
@@ -73,12 +88,12 @@ Output FORMAT:
 [emotion:intensity] Your response here...
 
 Example:
-[happy:8] I am doing great!
+[happy:8] I am doing great today! How can I help you?
 
 Valid emotions: friendly, excited, empathetic, serious, curious, neutral, happy, sad, reassuring, playful, confident, thinking, surprised
 Intensity: 1-10
 
-Do NOT use JSON or markdown. Only text starting with the emotion tag.
+Do NOT use JSON. Only text starting with the emotion tag.
 """
         
         if session_id:

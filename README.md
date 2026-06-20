@@ -26,7 +26,7 @@ By leveraging native **MLX Whisper** (Metal GPU acceleration), **Silero VAD** fo
 
 - **GPU Accelerated STT**: Uses MLX Whisper (`whisper-large-v3-turbo`) with full Apple Silicon Metal (GPU) acceleration for lightning-fast voice-to-text transcription (<1.3s transcription time).
 - **Intelligent VAD**: Built-in **Silero VAD** trims leading and trailing silence directly in-memory before sending speech to Whisper, saving compute cycles and boosting accuracy.
-- **Robust Language Detection**: Uses **Lingua** to handle code-switching, Hinglish, and Indian regional languages (Hindi, Tamil, Telugu, Kannada, Bengali, Urdu, etc.) perfectly.
+- **Robust Language Detection**: Uses **Lingua** to handle code-switching, Hinglish, and Indian regional languages (Hindi, Tamil, Telugu, Kannada, Bengali etc.) perfectly.
 - **Dynamic Multilingual Speech Synthesis**: Leverages top-tier Microsoft Edge-TTS voices localized for regional Indian languages without needing heavy, resource-intensive local TTS models.
 - **Super Lean RAM Footprint**: Completely eliminates local PyTorch models like HiFi-GAN and FastPitch, reducing runtime memory footprint from **20GB+** to **under 10GB**!
 
@@ -143,7 +143,6 @@ The assistant natively detects the speaker's language using a combined state-of-
 | **Bengali** | `bn` | `bn-IN-TanishaaNeural` |
 | **Marathi** | `mr` | `mr-IN-AarohiNeural` |
 | **Gujarati** | `gu` | `gu-IN-DhwaniNeural` |
-| **Urdu** | `ur` | `ur-IN-GulNeural` |
 
 ---
 
@@ -153,7 +152,7 @@ Once the server is running on `http://127.0.0.1:8000`, open your web browser to 
 
 1. Open `http://127.0.0.1:8000/` in Safari/Chrome.
 2. Grant microphone access when prompted.
-3. Start speaking! Speak in **English, Hindi, Hinglish, Urdu, Tamil, Kannada, or Bengali**—the system will intelligently transcribe your speech, generate an appropriate LLM response, stream the synthetic voice sentence-by-sentence via the WebSocket, and play it back instantly!
+3. Start speaking! Speak in **English, Hindi, Hinglish, Tamil, Kannada, or Bengali**—the system will intelligently transcribe your speech, generate an appropriate LLM response, stream the synthetic voice sentence-by-sentence via the WebSocket, and play it back instantly!
 
 ---
 

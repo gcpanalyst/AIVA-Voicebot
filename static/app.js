@@ -206,12 +206,19 @@ function setupWebSocket() {
         }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
+        console.log("WebSocket connection closed", event);
         updateConnectionStatus("disconnected");
         enableControls(false);
         setUIState("idle");
-        // Reconnect after 3 seconds
-        setTimeout(setupWebSocket, 3000);
+        
+        // Attempt reconnection with exponential backoff (simplified here to 3s)
+        console.log("Attempting to reconnect in 3 seconds...");
+        setTimeout(() => {
+            if (ws.readyState === WebSocket.CLOSED) {
+                setupWebSocket();
+            }
+        }, 3000);
     };
 
     ws.onerror = (err) => {
@@ -318,7 +325,7 @@ async function startListening() {
         const dataArray = new Uint8Array(bufferLength);
         
         const threshold = 12; // Volume threshold (0-255)
-        const silenceDelay = 450; // 450 milliseconds of silence (extremely responsive)
+        const silenceDelay = 300; // 300 milliseconds of silence for faster response (was 450)
         
         mediaRecorder.start();
         

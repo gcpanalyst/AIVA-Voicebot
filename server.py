@@ -1,6 +1,7 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 import os
 import json
 import asyncio
@@ -56,8 +57,7 @@ async def lifespan(app: FastAPI):
         Language.TELUGU, 
         Language.BENGALI, 
         Language.MARATHI, 
-        Language.GUJARATI, 
-        Language.URDU
+        Language.GUJARATI
     ]
     detector = LanguageDetectorBuilder.from_languages(*languages).build()
     
@@ -65,6 +65,15 @@ async def lifespan(app: FastAPI):
     yield
 
 app = FastAPI(lifespan=lifespan)
+
+# Add CORS middleware for production deployment readiness
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Restrict this in production
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 def get_stt_model():
     return stt_model
@@ -189,6 +198,20 @@ async def websocket_endpoint(ws: WebSocket):
                     user_text = stt_result["text"].strip()
                     language = stt_result["language"]
                     print(f"STT Result: '{user_text}' (Whisper language: {language})")
+                    
+                    # Whisper heavily biases towards Urdu script for spoken Hindustani. 
+                    # If it outputs Urdu, we instantly re-transcribe and force the language to Hindi.
+                    # This guarantees the LLM receives Devanagari text, forcing it to reply in Devanagari.
+                    if language == "ur":
+                        print("Detected Urdu script! Re-transcribing explicitly as Hindi to enforce Devanagari...")
+                        stt_result = await asyncio.to_thread(
+                            get_stt_model().transcribe, 
+                            audio_bytes,
+                            language="hi"
+                        )
+                        user_text = stt_result["text"].strip()
+                        language = "hi"
+                        print(f"Forced Hindi STT Result: '{user_text}'")
                 except Exception as e:
                     print(f"STT Error: {e}")
                     await ws.send_json({
@@ -216,6 +239,8 @@ async def websocket_endpoint(ws: WebSocket):
                 if lang:
                     language = lang.iso_code_639_1.name.lower()
                     print(f"Lingua language detection: {language}")
+
+      
 
             print(f"\nUSER: {user_text}")
 

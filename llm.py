@@ -1,4 +1,5 @@
 import os
+import json
 from google import genai
 import ollama
 
@@ -41,16 +42,44 @@ class LLMProvider:
         elif self.provider == "ollama":
             print(f"Configured to use local Ollama model: {self.ollama_model_name}")
 
-    async def get_response_stream(self, user_text, session_id=None):
+    async def get_response_stream(
+        self,
+        user_text,
+        session_id=None,
+        language="en"
+    ):
         self.initialize_client()
         
-        system_prompt = (
-            "You are a concise, helpful, and friendly voice assistant. "
-            "VERY IMPORTANT: You MUST reply in the EXACT SAME language as the user's LATEST message. "
-            "If the user just spoke English, reply in English. If the user just spoke Hindi, reply in Hindi. "
-            "Do not carry over the language from the previous conversation turns. "
-            "Keep your responses short, ideally 1-2 sentences."
-        )
+        system_prompt = f"""
+You are a concise voice assistant.
+
+Detected user language: {language}
+
+Reply ONLY in this language.
+
+Keep responses under 2 sentences.
+
+Never switch language.
+
+Match the user's emotional tone.
+If user sounds:
+- sad → empathetic
+- happy → excited
+- confused → reassuring
+- curious → curious
+- angry → calm and serious
+
+Output FORMAT:
+[emotion:intensity] Your response here...
+
+Example:
+[happy:8] I am doing great!
+
+Valid emotions: friendly, excited, empathetic, serious, curious, neutral, happy, sad, reassuring, playful, confident, thinking, surprised
+Intensity: 1-10
+
+Do NOT use JSON or markdown. Only text starting with the emotion tag.
+"""
         
         if session_id:
             self.add_to_history(session_id, "user", user_text)
@@ -72,10 +101,48 @@ class LLMProvider:
                 model=self.gemini_model_name,
                 contents=gemini_prompt
             )
+            
+            emotion = "neutral"
+            intensity = 5
+            tag_parsed = False
+            buffer = ""
+            full_text = ""
+
             async for chunk in response_stream:
-                if chunk.text:
-                    full_reply.append(chunk.text)
-                    yield chunk.text
+                if not chunk.text:
+                    continue
+                buffer += chunk.text
+                
+                if not tag_parsed:
+                    if "]" in buffer:
+                        tag_end = buffer.find("]")
+                        tag_str = buffer[:tag_end].strip(" \n[")
+                        try:
+                            parts = tag_str.split(":")
+                            if len(parts) == 2:
+                                emotion = parts[0].strip().lower()
+                                intensity = int(parts[1].strip())
+                        except:
+                            pass
+                        tag_parsed = True
+                        text_to_yield = buffer[tag_end+1:]
+                        # lstrip to remove leading space after the tag
+                        text_to_yield_stripped = text_to_yield.lstrip()
+                        if text_to_yield_stripped:
+                            full_text += text_to_yield_stripped
+                            yield {"text": text_to_yield_stripped, "emotion": emotion, "intensity": intensity}
+                        buffer = ""
+                    elif len(buffer) > 30:
+                        tag_parsed = True
+                        full_text += buffer
+                        yield {"text": buffer, "emotion": emotion, "intensity": intensity}
+                        buffer = ""
+                else:
+                    full_text += chunk.text
+                    yield {"text": chunk.text, "emotion": emotion, "intensity": intensity}
+            
+            full_reply.append({"response": full_text, "emotion": emotion, "intensity": intensity})
+                
         else:
             # Ollama streaming
             async_client = ollama.AsyncClient()
@@ -86,13 +153,50 @@ class LLMProvider:
             response_stream = await async_client.chat(
                 model=self.ollama_model_name,
                 messages=messages,
-                stream=True
+                stream=True,
             )
+            
+            emotion = "neutral"
+            intensity = 5
+            tag_parsed = False
+            buffer = ""
+            full_text = ""
+            
             async for chunk in response_stream:
-                text_chunk = chunk['message']['content']
-                if text_chunk:
-                    full_reply.append(text_chunk)
-                    yield text_chunk
+                content = chunk.get('message', {}).get('content', '')
+                if not content:
+                    continue
+                buffer += content
+                
+                if not tag_parsed:
+                    if "]" in buffer:
+                        tag_end = buffer.find("]")
+                        tag_str = buffer[:tag_end].strip(" \n[")
+                        try:
+                            parts = tag_str.split(":")
+                            if len(parts) == 2:
+                                emotion = parts[0].strip().lower()
+                                intensity = int(parts[1].strip())
+                        except:
+                            pass
+                        tag_parsed = True
+                        text_to_yield = buffer[tag_end+1:]
+                        text_to_yield_stripped = text_to_yield.lstrip()
+                        if text_to_yield_stripped:
+                            full_text += text_to_yield_stripped
+                            yield {"text": text_to_yield_stripped, "emotion": emotion, "intensity": intensity}
+                        buffer = ""
+                    elif len(buffer) > 30:
+                        tag_parsed = True
+                        full_text += buffer
+                        yield {"text": buffer, "emotion": emotion, "intensity": intensity}
+                        buffer = ""
+                else:
+                    full_text += content
+                    yield {"text": content, "emotion": emotion, "intensity": intensity}
+            
+            full_reply.append({"response": full_text, "emotion": emotion, "intensity": intensity})
 
         if session_id and full_reply:
-            self.add_to_history(session_id, "assistant", "".join(full_reply))
+            assistant_content = f"[{emotion}:{intensity}] {full_text}"
+            self.add_to_history(session_id, "assistant", assistant_content)

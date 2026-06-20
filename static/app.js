@@ -54,6 +54,34 @@ function init() {
 // -----------------------------------------------------------------
 
 let activeAudio = null;
+let typeInterval = null;
+let currentTypeState = null;
+
+function simulateTyping(text, duration) {
+    if (!text) return;
+    
+    if (typeInterval) clearInterval(typeInterval);
+    
+    const chars = text.split('');
+    const totalTime = duration && !isNaN(duration) && duration !== Infinity ? duration * 1000 : chars.length * 40;
+    const timePerChar = (totalTime * 0.95) / chars.length; 
+    
+    currentTypeState = {
+        chars: chars,
+        index: 0
+    };
+    
+    typeInterval = setInterval(() => {
+        if (currentTypeState.index < currentTypeState.chars.length) {
+            appendAssistantChunk(currentTypeState.chars[currentTypeState.index]);
+            currentTypeState.index++;
+        } else {
+            clearInterval(typeInterval);
+            typeInterval = null;
+            appendAssistantChunk(" ");
+        }
+    }, Math.max(15, timePerChar));
+}
 
 function playNextAudioChunk() {
     console.log("PLAY AUDIO");
@@ -68,6 +96,7 @@ function playNextAudioChunk() {
     const chunk = audioQueue.shift();
     const b64Audio = typeof chunk === 'string' ? chunk : chunk.b64Audio;
     const format = typeof chunk === 'string' ? 'wav' : chunk.format;
+    const text = typeof chunk === 'string' ? null : chunk.text;
     
     if (activeAudio) {
         try {
@@ -81,25 +110,45 @@ function playNextAudioChunk() {
     
     activeAudio.onended = () => {
         activeAudio = null;
+        if (typeInterval) {
+            clearInterval(typeInterval);
+            typeInterval = null;
+            if (currentTypeState && currentTypeState.index < currentTypeState.chars.length) {
+                const remaining = currentTypeState.chars.slice(currentTypeState.index).join('');
+                appendAssistantChunk(remaining + " ");
+            }
+        }
         playNextAudioChunk();
     };
     
     activeAudio.onerror = (e) => {
         console.error("Audio playback error:", e);
         activeAudio = null;
+        if (typeInterval) {
+            clearInterval(typeInterval);
+            typeInterval = null;
+        }
+        if (text) appendAssistantChunk(text + " ");
         playNextAudioChunk();
+    };
+    
+    activeAudio.onplay = () => {
+        if (text) {
+            simulateTyping(text, activeAudio.duration);
+        }
     };
     
     activeAudio.play().catch(err => {
         console.error("Playback failed:", err);
         activeAudio = null;
+        if (text) appendAssistantChunk(text + " ");
         playNextAudioChunk();
     });
 }
 
-function queueAudioChunk(b64Audio, format = "wav") {
+function queueAudioChunk(b64Audio, format = "wav", text = null) {
     console.log("QUEUE AUDIO");
-    audioQueue.push({ b64Audio, format });
+    audioQueue.push({ b64Audio, format, text });
 
     if (!isPlayingAudioQueue) {
         isPlayingAudioQueue = true;
@@ -135,11 +184,14 @@ function setupWebSocket() {
             appendUserMessage(data.text);
         } else if (data.type === "chunk") {
             setUIState("speaking");
-            appendAssistantChunk(data.text);
+            // We just store the incoming text chunks to the global text buffer,
+            // we do NOT append to the UI instantly anymore.
+            // The audio playback will trigger the simulation of typing.
+            // appendAssistantChunk(data.text);
         } else if (data.type === "audio_chunk") {
             console.log("AUDIO CHUNK RECEIVED");
             setUIState("speaking");
-            queueAudioChunk(data.audio, data.format || "wav");
+            queueAudioChunk(data.audio, data.format || "wav", data.text);
         } else if (data.type === "done") {
             isStreamFinished = true;
             if (audioQueue.length === 0 && !isPlayingAudioQueue) {

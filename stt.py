@@ -15,7 +15,7 @@ import shutil
 pydub.AudioSegment.converter = shutil.which("ffmpeg")
 
 class SpeechToText:
-    def __init__(self, model_id="mlx-community/whisper-small-mlx-q4"):
+    def __init__(self, model_id="mlx-community/whisper-large-v3-turbo"):
         """
         Extremely Fast Apple Silicon MLX Whisper with Native hardware acceleration
         """
@@ -27,8 +27,8 @@ class SpeechToText:
         self.vad_model = silero_vad.load_silero_vad(onnx=True)
         
         # Warmup transcription in-memory to speed up the first real spoken transcription turn (<100ms)
-        silent_audio = np.zeros(16000, dtype=np.float32)
-        mlx_whisper.transcribe(silent_audio, path_or_hf_repo=self.model_id)
+        warmup_audio = np.random.randn(16000).astype(np.float32) * 0.001
+        mlx_whisper.transcribe(warmup_audio, path_or_hf_repo=self.model_id)
         
         print(f"✅ MLX Whisper and VAD warmed up and loaded in {time.time() - start_time:.2f}s")
 
@@ -58,32 +58,41 @@ class SpeechToText:
         speech_timestamps = silero_vad.get_speech_timestamps(
             samples_tensor,
             self.vad_model,
-            threshold=0.4,
+            threshold=0.3,
             sampling_rate=16000
         )
         
         if not speech_timestamps:
             print(f"STT: No active voice detected by VAD (Latency: {time.time() - start_time:.3f}s)")
-            return ""
+            return {
+                "text": "",
+                "language": "en"
+            }
             
         print(f"VAD speech detected. Transcribing with MLX Whisper...")
+        
+        start = speech_timestamps[0]["start"]
+        end = speech_timestamps[-1]["end"]
+        samples = samples[start:end]
         
         # Run M4 Pro GPU accelerated MLX Whisper transcription
         result = mlx_whisper.transcribe(
             samples,
             path_or_hf_repo=self.model_id,
             language=language,
-            initial_prompt="नमस्ते, hello, how are you? तुम कैसे हो?",
             condition_on_previous_text=False,
-            no_speech_threshold=0.6,
-            fp16=True
+            no_speech_threshold=0.4
         )
         
         text = result.get("text", "").strip()
+        language_detected = result.get("language", "en")
         
         duration = time.time() - start_time
         print(f"✅ Transcribed in {duration:.3f}s | Result: '{text}'")
-        return text
+        return {
+            "text": text,
+            "language": language_detected
+        }
 
 
 if __name__ == "__main__":

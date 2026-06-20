@@ -1,93 +1,121 @@
-import os
-import json
 import base64
-import io
-import wave
-import numpy as np
-import asyncio
 import edge_tts
-from TTS.utils.synthesizer import Synthesizer
+
+VOICE_MAP = {
+    "en": "en-IN-NeerjaNeural",
+    "hi": "hi-IN-SwaraNeural",
+    "ta": "ta-IN-PallaviNeural",
+    "te": "te-IN-ShrutiNeural",
+    "kn": "kn-IN-SapnaNeural",
+    "ml": "ml-IN-SobhanaNeural",
+    "bn": "bn-IN-TanishaaNeural",
+    "mr": "mr-IN-AarohiNeural",
+    "gu": "gu-IN-DhwaniNeural",
+    "ur": "ur-IN-GulNeural"
+}
+
+EMOTION_SETTINGS = {
+    "friendly":   {"rate": "+5%",  "pitch": "+2Hz"},
+    "excited":    {"rate": "+20%", "pitch": "+8Hz"},
+    "empathetic": {"rate": "-10%", "pitch": "-2Hz"},
+    "serious":    {"rate": "-5%",  "pitch": "-4Hz"},
+    "curious":    {"rate": "+3%",  "pitch": "+4Hz"},
+    "happy":      {"rate": "+12%", "pitch": "+6Hz"},
+    "sad":        {"rate": "-15%", "pitch": "-5Hz"},
+    "reassuring": {"rate": "-8%",  "pitch": "+1Hz"},
+    "playful":    {"rate": "+15%", "pitch": "+7Hz"},
+    "confident":  {"rate": "+2%",  "pitch": "-1Hz"},
+    "thinking":   {"rate": "-12%", "pitch": "0Hz"},
+    "surprised":  {"rate": "+18%", "pitch": "+10Hz"},
+    "neutral":    {"rate": "+0%",  "pitch": "+0Hz"}
+}
+
+def apply_intensity(value_str, intensity):
+    """
+    Scale the rate or pitch based on intensity (1-10 scale).
+    If intensity is 5, no scaling is applied.
+    """
+    try:
+        # Intensity 5 = 1.0 multiplier
+        # Intensity 10 = 1.5x multiplier
+        # Intensity 1 = 0.5x multiplier
+        multiplier = 0.5 + (intensity / 10.0) 
+        
+        if value_str.endswith("%"):
+            val = float(value_str[:-1])
+            return f"{val * multiplier:+.0f}%"
+        elif value_str.endswith("Hz"):
+            val = float(value_str[:-2])
+            return f"{val * multiplier:+.0f}Hz"
+    except:
+        pass
+    return value_str
 
 class TextToSpeech:
     def __init__(self):
         """
-        AI4Bharat Indic-TTS FastPitch & HiFi-GAN Synthesizer optimized for Apple Silicon.
+        TextToSpeech optimized to use Edge-TTS Indian voices for various languages with dynamic emotion mapping.
         """
-        self.synthesizer = None
-        self.model_path = "models/indic_tts/hi/hi/fastpitch/best_model_patched.pth"
-        self.config_path = "models/indic_tts/hi/hi/fastpitch/config.json"
-        self.vocoder_path = "models/indic_tts/hi/hi/hifigan/best_model.pth"
-        self.vocoder_config_path = "models/indic_tts/hi/hi/hifigan/config.json"
+        pass
 
-    def load_model(self):
-        if self.synthesizer is None:
-            try:
-                print("Loading Indic-TTS FastPitch & HiFi-GAN models...")
-                if os.path.exists(self.model_path) and os.path.exists(self.vocoder_path):
-                    self.synthesizer = Synthesizer(
-                        tts_checkpoint=self.model_path,
-                        tts_config_path=self.config_path,
-                        vocoder_checkpoint=self.vocoder_path,
-                        vocoder_config=self.vocoder_config_path,
-                        use_cuda=False
-                    )
-                    # Warmup for sub-second latency
-                    self.synthesizer.tts("नमस्ते")
-                    print("✅ Indic-TTS loaded and warmed up successfully.")
-                else:
-                    print("Warning: Indic-TTS model files not found.")
-            except Exception as e:
-                print(f"Error loading Indic-TTS: {e}")
-        return self.synthesizer
-
-    async def generate_speech_edge(self, text):
-        """Fallback to Edge-TTS for non-Hindi text"""
+    async def generate_speech_edge(self, text, language="en", emotion="neutral", intensity=5):
+        """Generate speech using Edge-TTS Indian voices based on detected language and requested emotion"""
         try:
-            # We'll use a standard English voice by default
-            # Edge-TTS actually auto-adjusts nicely, but here is a default.
-            communicate = edge_tts.Communicate(text, "en-US-AriaNeural")
+            voice = VOICE_MAP.get(language, "en-IN-NeerjaNeural")
+            settings = EMOTION_SETTINGS.get(emotion, EMOTION_SETTINGS["neutral"])
+            
+            rate = apply_intensity(settings["rate"], intensity)
+            pitch = apply_intensity(settings["pitch"], intensity)
+            
+            communicate = edge_tts.Communicate(
+                text, 
+                voice,
+                rate=rate,
+                pitch=pitch
+            )
             audio_data = b""
             async for chunk in communicate.stream():
                 if chunk["type"] == "audio":
                     audio_data += chunk["data"]
             if audio_data:
                 return base64.b64encode(audio_data).decode("utf-8")
+            
+            # Fallback within try if no audio data is returned
+            if language != "en":
+                print(f"Edge-TTS: No audio received for voice {voice}, trying en-IN fallback...")
+                fallback_communicate = edge_tts.Communicate(
+                    text, 
+                    "en-IN-NeerjaNeural",
+                    rate=rate,
+                    pitch=pitch
+                )
+                audio_data = b""
+                async for chunk in fallback_communicate.stream():
+                    if chunk["type"] == "audio":
+                        audio_data += chunk["data"]
+                if audio_data:
+                    return base64.b64encode(audio_data).decode("utf-8")
             return None
         except Exception as e:
-            print(f"Edge-TTS error: {e}")
+            print(f"Edge-TTS error for {language} with voice {VOICE_MAP.get(language, 'unknown')}: {e}")
+            if language != "en":
+                try:
+                    print("Attempting robust fallback to en-IN-NeerjaNeural...")
+                    settings = EMOTION_SETTINGS.get(emotion, EMOTION_SETTINGS["neutral"])
+                    rate = apply_intensity(settings["rate"], intensity)
+                    pitch = apply_intensity(settings["pitch"], intensity)
+                    fallback_communicate = edge_tts.Communicate(
+                        text, 
+                        "en-IN-NeerjaNeural",
+                        rate=rate,
+                        pitch=pitch
+                    )
+                    audio_data = b""
+                    async for chunk in fallback_communicate.stream():
+                        if chunk["type"] == "audio":
+                            audio_data += chunk["data"]
+                    if audio_data:
+                        return base64.b64encode(audio_data).decode("utf-8")
+                except Exception as fe:
+                    print(f"Fallback voice failed as well: {fe}")
             return None
-
-    def generate_speech(self, text):
-        synthesizer = self.load_model()
-        if not synthesizer:
-            return None
-            
-        try:
-            # Generate waveform array
-            wav_array = synthesizer.tts(text)
-            
-            # Convert raw audio float array to 16-bit PCM bytes
-            audio_norm = np.array(wav_array)
-            audio_norm = np.clip(audio_norm, -1, 1)
-            audio_int16 = (audio_norm * 32767).astype(np.int16)
-            
-            sample_rate = synthesizer.output_sample_rate
-            
-            wav_buf = io.BytesIO()
-            with wave.open(wav_buf, "wb") as wav_file:
-                wav_file.setnchannels(1)
-                wav_file.setsampwidth(2)
-                wav_file.setframerate(sample_rate)
-                wav_file.writeframes(audio_int16.tobytes())
-                
-            return base64.b64encode(wav_buf.getvalue()).decode("utf-8")
-        except Exception as e:
-            print(f"Error synthesizing speech: {e}")
-            return None
-
-    def is_hindi(self, text):
-        # Detect Devanagari characters (U+0900 to U+097F)
-        for char in text:
-            if "\u0900" <= char <= "\u097f":
-                return True
-        return False

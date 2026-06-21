@@ -22,13 +22,17 @@
                         'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
                         'spin-slow': 'spin 12s linear infinite',
                         'blob': 'blob 7s infinite',
+                        'float': 'float 6s ease-in-out infinite',
                     },
                     keyframes: {
                         blob: {
-                            '0%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '0%, 100%': { transform: 'translate(0px, 0px) scale(1)' },
                             '33%': { transform: 'translate(30px, -50px) scale(1.15)' },
                             '66%': { transform: 'translate(-20px, 20px) scale(0.9)' },
-                            '100%': { transform: 'translate(0px, 0px) scale(1)' },
+                        },
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
                         }
                     }
                 }
@@ -38,15 +42,28 @@
 
     <style>
         body {
-            background-color: #02010a;
+            background-color: #030108;
             background-image: 
-                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0, transparent 40%),
-                radial-gradient(at 50% 0%, rgba(139, 92, 246, 0.08) 0, transparent 40%),
-                radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.12) 0, transparent 40%),
-                radial-gradient(at 50% 100%, rgba(12, 10, 31, 0.98) 0, transparent 100%);
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0, transparent 40%),
+                radial-gradient(at 80% 0%, rgba(236, 72, 153, 0.15) 0, transparent 40%),
+                radial-gradient(at 50% 50%, rgba(139, 92, 246, 0.1) 0, transparent 60%),
+                linear-gradient(to bottom, #030108, #0a0514);
             background-attachment: fixed;
             font-family: 'Plus Jakarta Sans', sans-serif;
             overflow-x: hidden;
+        }
+
+        /* Ambient grid background */
+        body::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: -1;
+            mask-image: radial-gradient(circle at center, black 30%, transparent 80%);
+            -webkit-mask-image: radial-gradient(circle at center, black 30%, transparent 80%);
         }
 
         /* Glassmorphic scrollbar */
@@ -58,30 +75,34 @@
             border-radius: 10px;
         }
         ::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.06);
+            background: rgba(255, 255, 255, 0.1);
             border-radius: 10px;
-            border: 1px solid rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.05);
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.2);
         }
 
         .glass-panel {
-            background: linear-gradient(135deg, rgba(13, 10, 31, 0.45) 0%, rgba(7, 5, 22, 0.6) 100%);
-            backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            background: rgba(12, 9, 26, 0.5);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            border-left: 1px solid rgba(255, 255, 255, 0.12);
             box-shadow: 
-                0 20px 50px rgba(0, 0, 0, 0.4),
+                0 30px 60px -15px rgba(0, 0, 0, 0.8),
                 inset 0 1px 1px rgba(255, 255, 255, 0.05);
         }
 
         .glass-card {
-            background: linear-gradient(135deg, rgba(255, 255, 255, 0.01) 0%, rgba(255, 255, 255, 0.03) 100%);
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.03);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.02) 0%, rgba(255, 255, 255, 0.05) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
         .glass-card:hover {
@@ -96,90 +117,86 @@
         /* Pulsing voice orb style */
         .voice-orb {
             position: relative;
-            width: 140px;
-            height: 140px;
+            width: 150px;
+            height: 150px;
             border-radius: 50%;
-            background: radial-gradient(circle, #a78bfa 0%, #6366f1 70%, #4f46e5 100%);
+            background: linear-gradient(135deg, #a78bfa 0%, #6366f1 50%, #ec4899 100%);
             box-shadow: 
-                0 0 40px rgba(99, 102, 241, 0.3),
-                0 0 80px rgba(139, 92, 246, 0.15),
-                inset 0 -4px 12px rgba(0, 0, 0, 0.2);
-            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+                0 0 50px rgba(99, 102, 241, 0.5),
+                inset 0 -5px 15px rgba(0, 0, 0, 0.4),
+                inset 0 5px 15px rgba(255, 255, 255, 0.4);
+            transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 10;
         }
 
         .voice-orb::before, .voice-orb::after {
             content: '';
             position: absolute;
-            top: -10px;
-            left: -10px;
-            right: -10px;
-            bottom: -10px;
+            inset: -10px;
             border-radius: 50%;
-            border: 1px solid rgba(99, 102, 241, 0.2);
-            animation: pulse-ring 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+            background: conic-gradient(from 0deg, transparent 0%, rgba(167, 139, 250, 0.4) 25%, transparent 50%, rgba(236, 72, 153, 0.4) 75%, transparent 100%);
+            animation: spin-slow 4s linear infinite;
+            filter: blur(8px);
+            z-index: -1;
             pointer-events: none;
         }
 
         .voice-orb::after {
-            animation-delay: 1s;
-        }
-
-        @keyframes pulse-ring {
-            0% { transform: scale(0.95); opacity: 1; }
-            100% { transform: scale(1.6); opacity: 0; }
+            inset: -25px;
+            animation-duration: 8s;
+            animation-direction: reverse;
+            filter: blur(15px);
+            opacity: 0.6;
         }
 
         /* Dynamic states for Voice Orb */
         .voice-orb.idle {
-            background: radial-gradient(circle, #3f3f46 0%, #18181b 80%, #09090b 100%);
+            background: linear-gradient(135deg, #27272a 0%, #18181b 50%, #09090b 100%);
             box-shadow: 
-                0 0 20px rgba(24, 24, 27, 0.5),
-                inset 0 -2px 6px rgba(0, 0, 0, 0.4);
+                0 0 30px rgba(0, 0, 0, 0.6),
+                inset 0 -3px 10px rgba(0, 0, 0, 0.8),
+                inset 0 2px 5px rgba(255, 255, 255, 0.1);
         }
         .voice-orb.idle::before, .voice-orb.idle::after {
-            border-color: rgba(63, 63, 70, 0.15);
+            display: none;
         }
 
         .voice-orb.listening {
-            background: radial-gradient(circle, #34d399 0%, #059669 80%, #047857 100%);
+            background: linear-gradient(135deg, #34d399 0%, #10b981 50%, #059669 100%);
             box-shadow: 
-                0 0 40px rgba(52, 211, 153, 0.4),
-                0 0 80px rgba(5, 150, 105, 0.15),
-                inset 0 -4px 12px rgba(0, 0, 0, 0.2);
-            transform: scale(1.05);
+                0 0 60px rgba(16, 185, 129, 0.5),
+                inset 0 -5px 15px rgba(0, 0, 0, 0.3),
+                inset 0 5px 15px rgba(255, 255, 255, 0.5);
+            transform: scale(1.08);
         }
         .voice-orb.listening::before, .voice-orb.listening::after {
-            border-color: rgba(52, 211, 153, 0.3);
-            animation-duration: 1.5s;
+            background: conic-gradient(from 0deg, transparent 0%, rgba(52, 211, 153, 0.5) 25%, transparent 50%, rgba(16, 185, 129, 0.5) 75%, transparent 100%);
+            animation-duration: 2s;
         }
 
         .voice-orb.thinking {
-            background: radial-gradient(circle, #f472b6 0%, #8b5cf6 70%, #6366f1 100%);
+            background: linear-gradient(135deg, #f472b6 0%, #d946ef 50%, #8b5cf6 100%);
             box-shadow: 
-                0 0 40px rgba(244, 114, 182, 0.4),
-                0 0 80px rgba(139, 92, 246, 0.2),
-                inset 0 -4px 12px rgba(0, 0, 0, 0.2);
-            animation: spin-slow 8s linear infinite;
+                0 0 60px rgba(217, 70, 239, 0.5),
+                inset 0 -5px 15px rgba(0, 0, 0, 0.3),
+                inset 0 5px 15px rgba(255, 255, 255, 0.5);
         }
         .voice-orb.thinking::before, .voice-orb.thinking::after {
-            border-color: rgba(244, 114, 182, 0.3);
+            background: conic-gradient(from 0deg, transparent 0%, rgba(244, 114, 182, 0.5) 25%, transparent 50%, rgba(139, 92, 246, 0.5) 75%, transparent 100%);
+            animation-duration: 3s;
         }
 
         .voice-orb.speaking {
-            background: radial-gradient(circle, #60a5fa 0%, #6366f1 70%, #4f46e5 100%);
+            background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 50%, #6366f1 100%);
             box-shadow: 
-                0 0 40px rgba(96, 165, 250, 0.4),
-                0 0 80px rgba(99, 102, 241, 0.25),
-                inset 0 -4px 12px rgba(0, 0, 0, 0.2);
-            animation: breathe 1.5s ease-in-out infinite alternate;
+                0 0 60px rgba(59, 130, 246, 0.5),
+                inset 0 -5px 15px rgba(0, 0, 0, 0.3),
+                inset 0 5px 15px rgba(255, 255, 255, 0.5);
+            animation: breathe 1.2s ease-in-out infinite alternate;
         }
         .voice-orb.speaking::before, .voice-orb.speaking::after {
-            border-color: rgba(96, 165, 250, 0.3);
-        }
-
-        @keyframes breathe {
-            0% { transform: scale(1); }
-            100% { transform: scale(1.1); }
+            background: conic-gradient(from 0deg, transparent 0%, rgba(96, 165, 250, 0.5) 25%, transparent 50%, rgba(99, 102, 241, 0.5) 75%, transparent 100%);
+            animation-duration: 1.5s;
         }
 
         /* Soundwave lines */
@@ -224,55 +241,57 @@
         .wave-bar:nth-child(8) { animation-delay: 0.35s; }
     </style>
 </head>
-<body class="h-full flex flex-col justify-between text-gray-100">
+<body class="h-full flex flex-col justify-between text-gray-100 relative">
 
     <!-- Top Navigation / Status Header -->
-    <header class="w-full max-w-6xl mx-auto px-6 py-4 flex items-center justify-between z-10">
-        <div class="flex items-center gap-3">
-            <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-500/30">
-                <i class="fa-solid fa-microphone-lines text-white text-lg"></i>
+    <header class="w-full max-w-5xl mx-auto px-6 py-4 mt-4 flex items-center justify-between z-20 glass-panel rounded-full sticky top-4 mb-4">
+        <div class="flex items-center gap-4">
+            <div class="h-12 w-12 rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-pink-500 flex items-center justify-center shadow-[0_0_20px_rgba(167,139,250,0.4)] p-[2px]">
+                <div class="h-full w-full rounded-full bg-gray-950 flex items-center justify-center">
+                    <i class="fa-solid fa-microphone-lines text-transparent bg-clip-text bg-gradient-to-br from-violet-400 to-fuchsia-400 text-lg"></i>
+                </div>
             </div>
             <div>
-                <h1 class="text-xl font-bold bg-gradient-to-r from-white via-gray-200 to-gray-400 bg-clip-text text-transparent">SHREY-AVA</h1>
-                <p class="text-xs text-violet-400 font-semibold tracking-wider uppercase">Voice Assistant</p>
+                <h1 class="text-2xl font-bold bg-gradient-to-r from-white via-violet-100 to-fuchsia-200 bg-clip-text text-transparent tracking-tight">SHREY-AVA</h1>
+                <p class="text-[10px] text-fuchsia-400 font-bold tracking-[0.2em] uppercase">Hyper-Fast Voice AI</p>
             </div>
         </div>
 
         <div class="flex items-center gap-4">
             <!-- Connection Status -->
-            <div id="connection-status" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-medium transition-all duration-300">
-                <span class="h-2 w-2 rounded-full bg-red-500 animate-pulse"></span>
+            <div id="connection-status" class="flex items-center gap-2 px-4 py-2 rounded-full bg-gray-900/80 border border-gray-700/50 text-gray-400 text-xs font-semibold backdrop-blur-md transition-all duration-300">
+                <span class="h-2 w-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_10px_rgba(239,68,68,0.8)]"></span>
                 <span>Connecting...</span>
             </div>
         </div>
     </header>
 
     <!-- Main Content Grid -->
-    <main class="flex-1 w-full max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch mb-6 overflow-hidden">
+    <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch mb-8 overflow-hidden z-10 relative">
         
         <!-- Left Side: Interactive Orb & Microphone control -->
-        <section class="lg:col-span-5 flex flex-col justify-between items-center glass-panel rounded-3xl p-8 relative overflow-hidden">
+        <section class="lg:col-span-5 flex flex-col justify-between items-center glass-panel rounded-[2.5rem] p-8 relative overflow-hidden group">
             <!-- Background glow blobs -->
-            <div class="absolute -top-10 -left-10 w-40 h-40 bg-violet-600/10 rounded-full filter blur-3xl animate-blob"></div>
-            <div class="absolute -bottom-10 -right-10 w-40 h-40 bg-pink-500/10 rounded-full filter blur-3xl animate-blob" style="animation-delay: 2s;"></div>
+            <div class="absolute -top-20 -left-20 w-64 h-64 bg-violet-600/20 rounded-full filter blur-[80px] animate-blob mix-blend-screen transition-opacity group-hover:opacity-100 opacity-70"></div>
+            <div class="absolute -bottom-20 -right-20 w-64 h-64 bg-pink-500/20 rounded-full filter blur-[80px] animate-blob mix-blend-screen transition-opacity group-hover:opacity-100 opacity-70" style="animation-delay: 2s;"></div>
 
             <!-- Header Info -->
-            <div class="text-center w-full z-10">
-                <span id="state-tag" class="text-xs font-semibold uppercase tracking-widest px-3 py-1 rounded-full bg-gray-800 text-gray-400 border border-gray-700/50">
+            <div class="text-center w-full z-10 pt-4">
+                <span id="state-tag" class="text-[10px] font-bold uppercase tracking-[0.2em] px-4 py-1.5 rounded-full bg-gray-900/80 text-violet-300 border border-violet-500/20 shadow-[0_0_15px_rgba(139,92,246,0.15)] backdrop-blur-sm transition-all duration-300">
                     Initializing
                 </span>
-                <p id="state-prompt" class="text-sm text-gray-400 mt-3 h-5">Click below to start talking</p>
+                <p id="state-prompt" class="text-sm text-gray-400 mt-4 h-5 font-medium">Click below to start talking</p>
             </div>
 
             <!-- Central interactive Orb area -->
-            <div class="flex flex-col items-center justify-center my-8 z-10">
+            <div class="flex flex-col items-center justify-center my-10 z-10">
                 <button id="orb-button" class="group focus:outline-none focus:ring-0 active:scale-95 transition-transform" disabled>
                     <div id="orb" class="voice-orb idle flex items-center justify-center cursor-pointer">
                         <i id="orb-icon" class="fa-solid fa-microphone text-3xl text-white opacity-80 group-hover:opacity-100 transition-opacity"></i>
                     </div>
                 </button>
 
-                <div class="mt-8 text-center">
+                <div class="mt-10 text-center">
                     <!-- Real-time volume/synthesis bars -->
                     <div id="wave" class="wave-container mb-2 invisible">
                         <div class="wave-bar"></div>
@@ -288,26 +307,26 @@
             </div>
 
             <!-- Quick Settings Footer -->
-            <div class="w-full space-y-4 z-10">
+            <div class="w-full space-y-5 z-10 pb-2">
                 <!-- Voice Select -->
-                <div class="space-y-1.5">
-                    <label class="text-xs text-gray-400 font-semibold uppercase tracking-wider block">Synthesis Voice</label>
-                    <div class="relative">
-                        <select id="voice-select" class="w-full appearance-none bg-gray-900/80 hover:bg-gray-900 border border-gray-800 focus:border-violet-500 rounded-xl px-4 py-2.5 text-sm text-gray-300 focus:outline-none cursor-pointer pr-10 transition-colors">
+                <div class="space-y-2">
+                    <label class="text-[10px] text-gray-400 font-bold uppercase tracking-[0.15em] block ml-1">Synthesis Voice</label>
+                    <div class="relative group/select">
+                        <select id="voice-select" class="w-full appearance-none bg-gray-900/60 hover:bg-gray-800/80 border border-gray-700/50 focus:border-fuchsia-500/50 rounded-2xl px-5 py-3.5 text-sm text-gray-200 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/20 cursor-pointer pr-10 transition-all backdrop-blur-md shadow-inner">
                             <option value="">System Default Voice</option>
                         </select>
-                        <div class="absolute right-3.5 top-3.5 pointer-events-none text-gray-400 text-xs">
-                            <i class="fa-solid fa-chevron-down"></i>
+                        <div class="absolute right-4 top-4 pointer-events-none text-gray-500 group-hover/select:text-fuchsia-400 transition-colors">
+                            <i class="fa-solid fa-chevron-down text-sm"></i>
                         </div>
                     </div>
                 </div>
 
-                <div class="flex gap-3">
-                    <button id="toggle-mic" class="flex-1 py-3 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 font-semibold text-sm text-white flex items-center justify-center gap-2 shadow-lg shadow-violet-600/20 active:scale-98 transition-all disabled:opacity-50" disabled>
-                        <i class="fa-solid fa-microphone"></i>
-                        <span>Start Listening</span>
+                <div class="flex gap-3 pt-2">
+                    <button id="toggle-mic" class="flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 font-bold text-sm text-white flex items-center justify-center gap-3 shadow-[0_10px_25px_-5px_rgba(167,139,250,0.5)] active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:shadow-none disabled:active:scale-100 group/btn" disabled>
+                        <i class="fa-solid fa-microphone group-hover/btn:animate-pulse"></i>
+                        <span class="tracking-wide">Start Listening</span>
                     </button>
-                    <button id="clear-btn" class="py-3 px-4 rounded-xl bg-gray-900 border border-gray-800 hover:bg-gray-800 text-gray-400 hover:text-white transition-all active:scale-98" title="Clear Chat">
+                    <button id="clear-btn" class="py-4 px-5 rounded-2xl bg-gray-900/60 border border-gray-700/50 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 text-gray-400 transition-all duration-200 active:scale-95 backdrop-blur-md shadow-inner" title="Clear Chat">
                         <i class="fa-solid fa-trash-can"></i>
                     </button>
                 </div>
@@ -315,45 +334,59 @@
         </section>
 
         <!-- Right Side: Transcripts and Conversation Log -->
-        <section class="lg:col-span-7 flex flex-col glass-panel rounded-3xl overflow-hidden p-6 relative">
-            <div class="flex items-center justify-between pb-4 border-b border-gray-800">
-                <div class="flex items-center gap-2">
-                    <i class="fa-solid fa-message text-violet-400 text-sm"></i>
-                    <h2 class="text-sm font-semibold text-gray-300">Live Transcription & History</h2>
+        <section class="lg:col-span-7 flex flex-col glass-panel rounded-[2.5rem] overflow-hidden p-8 relative">
+            <div class="absolute top-0 right-0 w-64 h-64 bg-fuchsia-600/10 rounded-full filter blur-[80px] pointer-events-none"></div>
+            
+            <div class="flex items-center justify-between pb-5 border-b border-gray-700/50 z-10">
+                <div class="flex items-center gap-3">
+                    <div class="h-8 w-8 rounded-full bg-violet-500/20 flex items-center justify-center border border-violet-500/30">
+                        <i class="fa-solid fa-bolt text-violet-400 text-xs"></i>
+                    </div>
+                    <h2 class="text-sm font-bold text-gray-200 tracking-wide">Live Transcription</h2>
                 </div>
-                <div class="text-[10px] text-gray-500 uppercase tracking-widest font-mono">
-                    Real-time
+                <div class="flex items-center gap-2">
+                    <span class="relative flex h-2 w-2">
+                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                    <div class="text-[10px] text-gray-400 uppercase tracking-[0.2em] font-bold">
+                        Real-time Sync
+                    </div>
                 </div>
             </div>
 
             <!-- Scrolling Chat Area -->
-            <div id="chat-container" class="flex-1 overflow-y-auto py-4 space-y-4 pr-1.5 my-2">
+            <div id="chat-container" class="flex-1 overflow-y-auto py-6 space-y-5 pr-2 my-2 z-10 scroll-smooth">
                 <!-- Welcome Card -->
-                <div id="welcome-msg" class="flex gap-4 p-5 rounded-2xl bg-violet-500/5 border border-violet-500/10">
-                    <div class="h-9 w-9 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-400 shrink-0">
-                        <i class="fa-solid fa-sparkles"></i>
+                <div id="welcome-msg" class="flex gap-4 p-6 rounded-3xl bg-gradient-to-br from-gray-900/80 to-gray-800/40 border border-gray-700/50 shadow-lg backdrop-blur-md relative overflow-hidden group/card">
+                    <div class="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-violet-500 to-fuchsia-500"></div>
+                    <div class="h-12 w-12 rounded-2xl bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 flex items-center justify-center text-fuchsia-400 shrink-0 border border-fuchsia-500/20 shadow-inner group-hover/card:scale-110 transition-transform duration-300">
+                        <i class="fa-solid fa-wand-magic-sparkles text-lg"></i>
                     </div>
-                    <div class="space-y-1">
-                        <h3 class="text-sm font-semibold text-white">Meet SHREY-AVA</h3>
-                        <p class="text-xs text-gray-400 leading-relaxed">
-                            SHREY-AVA is a sub-second latency voice companion powered by Gemini 3.5 Flash. Click the button, allow microphone access, and experience instant conversations.
+                    <div class="space-y-2">
+                        <h3 class="text-base font-bold text-white tracking-wide">Meet SHREY-AVA</h3>
+                        <p class="text-sm text-gray-400 leading-relaxed font-medium">
+                            SHREY-AVA is a sub-second latency voice companion powered by Gemini 3.5 Flash. Click the microphone, allow access, and experience instant conversations.
                         </p>
                     </div>
                 </div>
             </div>
 
             <!-- Real-time subtitles / current utterance indicator -->
-            <div id="live-subtitle-container" class="mt-auto pt-4 border-t border-gray-800/80 bg-gray-950/20 rounded-2xl p-4 mb-4 hidden">
-                <span class="text-[10px] text-violet-400 uppercase tracking-widest font-bold block mb-1">Live Caption</span>
-                <p id="live-subtitle" class="text-sm text-gray-300 italic">Listening for voice...</p>
+            <div id="live-subtitle-container" class="mt-auto pt-4 border-t border-gray-700/50 bg-gray-900/50 rounded-2xl p-5 mb-5 hidden z-10 backdrop-blur-md border border-gray-700/50 shadow-inner">
+                <div class="flex items-center gap-2 mb-2">
+                    <i class="fa-solid fa-closed-captioning text-violet-400"></i>
+                    <span class="text-[10px] text-violet-300 uppercase tracking-[0.2em] font-bold block">Live Caption</span>
+                </div>
+                <p id="live-subtitle" class="text-base text-gray-200 font-medium italic animate-pulse-slow">Listening for voice...</p>
             </div>
 
             <!-- Text Input Area -->
-            <div class="pt-4 border-t border-gray-800/80">
-                <form id="chat-form" class="flex gap-2">
-                    <input type="text" id="chat-input" class="flex-1 bg-gray-900/80 hover:bg-gray-900 border border-gray-800 focus:border-violet-500 rounded-xl px-4 py-3 text-sm text-gray-300 focus:outline-none transition-colors" placeholder="Type a message..." autocomplete="off">
-                    <button type="submit" id="chat-submit" class="py-3 px-5 rounded-xl bg-violet-600 hover:bg-violet-500 font-semibold text-sm text-white flex items-center justify-center shadow-lg shadow-violet-600/20 active:scale-98 transition-all disabled:opacity-50">
-                        <i class="fa-solid fa-paper-plane"></i>
+            <div class="pt-5 border-t border-gray-700/50 z-10">
+                <form id="chat-form" class="flex gap-3">
+                    <input type="text" id="chat-input" class="flex-1 bg-gray-900/60 hover:bg-gray-800/80 border border-gray-700/50 focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/20 rounded-2xl px-6 py-4 text-sm text-gray-200 focus:outline-none transition-all backdrop-blur-md shadow-inner placeholder-gray-600 font-medium" placeholder="Type a message..." autocomplete="off">
+                    <button type="submit" id="chat-submit" class="py-4 px-6 rounded-2xl bg-gradient-to-br from-gray-800 to-gray-900 border border-gray-700 hover:border-violet-500/50 hover:text-violet-400 font-bold text-sm text-gray-300 flex items-center justify-center shadow-lg active:scale-95 transition-all duration-200 disabled:opacity-50">
+                        <i class="fa-solid fa-paper-plane text-lg"></i>
                     </button>
                 </form>
             </div>
@@ -362,7 +395,7 @@
     </main>
 
     <!-- Footer credit -->
-    <footer class="text-center py-3 text-xs text-gray-600 font-medium tracking-wide">
+    <footer class="text-center py-4 text-[10px] text-gray-500 font-bold tracking-[0.2em] uppercase opacity-70">
         Powered by Gemini 3.5 Flash &bull; Sub-second voice synthesis
     </footer>
 

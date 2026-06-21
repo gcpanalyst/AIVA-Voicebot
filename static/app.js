@@ -469,8 +469,8 @@ function startSystem() {
     isListeningEnabled = true;
     stopAllSpeech();
     startListening();
-    toggleMicBtn.className = "flex-1 py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 font-semibold text-sm text-white flex items-center justify-center gap-2 shadow-lg shadow-rose-600/20 active:scale-98 transition-all";
-    toggleMicBtn.innerHTML = '<i class="fa-solid fa-microphone-slash"></i><span>Stop Assistant</span>';
+    toggleMicBtn.className = "flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 font-bold text-sm text-white flex items-center justify-center gap-3 shadow-[0_10px_25px_-5px_rgba(225,29,72,0.5)] active:scale-95 transition-all duration-200 group/btn";
+    toggleMicBtn.innerHTML = '<i class="fa-solid fa-microphone-slash group-hover/btn:animate-pulse"></i><span class="tracking-wide">Stop Assistant</span>';
 }
 
 function stopSystem() {
@@ -478,8 +478,8 @@ function stopSystem() {
     stopMediaRecorderAndContext();
     stopAllSpeech();
     setUIState("idle");
-    toggleMicBtn.className = "flex-1 py-3 px-4 rounded-xl bg-violet-600 hover:bg-violet-500 font-semibold text-sm text-white flex items-center justify-center gap-2 shadow-lg shadow-violet-600/20 active:scale-98 transition-all";
-    toggleMicBtn.innerHTML = '<i class="fa-solid fa-microphone"></i><span>Start Assistant</span>';
+    toggleMicBtn.className = "flex-1 py-4 px-6 rounded-2xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 font-bold text-sm text-white flex items-center justify-center gap-3 shadow-[0_10px_25px_-5px_rgba(167,139,250,0.5)] active:scale-95 transition-all duration-200 disabled:opacity-50 group/btn";
+    toggleMicBtn.innerHTML = '<i class="fa-solid fa-microphone group-hover/btn:animate-pulse"></i><span class="tracking-wide">Start Listening</span>';
 }
 
 // -----------------------------------------------------------------
@@ -506,14 +506,15 @@ function setupEventListeners() {
     clearBtn.onclick = () => {
         stopAllSpeech();
         chatContainer.innerHTML = `
-            <div id="welcome-msg" class="flex gap-4 p-5 rounded-2xl bg-violet-500/5 border border-violet-500/10">
-                <div class="h-9 w-9 rounded-xl bg-violet-500/10 flex items-center justify-center text-violet-400 shrink-0">
-                    <i class="fa-solid fa-sparkles"></i>
+            <div id="welcome-msg" class="flex gap-4 p-6 rounded-3xl bg-gradient-to-br from-gray-900/80 to-gray-800/40 border border-gray-700/50 shadow-lg backdrop-blur-md relative overflow-hidden group/card">
+                <div class="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-violet-500 to-fuchsia-500"></div>
+                <div class="h-12 w-12 rounded-2xl bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 flex items-center justify-center text-fuchsia-400 shrink-0 border border-fuchsia-500/20 shadow-inner group-hover/card:scale-110 transition-transform duration-300">
+                    <i class="fa-solid fa-wand-magic-sparkles text-lg"></i>
                 </div>
-                <div class="space-y-1">
-                    <h3 class="text-sm font-semibold text-white">Meet SHREY-AVA</h3>
-                    <p class="text-xs text-gray-400 leading-relaxed">
-                        SHREY-AVA is a sub-second latency voice companion powered by Gemini 3.5 Flash. Click the button, allow microphone access, and experience instant conversations.
+                <div class="space-y-2">
+                    <h3 class="text-base font-bold text-white tracking-wide">Meet SHREY-AVA</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed font-medium">
+                        SHREY-AVA is a sub-second latency voice companion powered by Gemini 3.5 Flash. Click the microphone, allow access, and experience instant conversations.
                     </p>
                 </div>
             </div>
@@ -574,27 +575,27 @@ function setUIState(state) {
 
     if (state === "idle") {
         stateTag.textContent = "SHREY-AVA Idle";
-        stateTag.className = "text-xs font-semibold uppercase tracking-widest px-3 py-1 rounded-full bg-gray-800 text-gray-400 border border-gray-700/50";
-        statePrompt.textContent = "Click button below or tap the orb to start";
-        orbIcon.className = "fa-solid fa-microphone text-3xl text-white opacity-60";
+        stateTag.className = "text-[10px] font-bold uppercase tracking-[0.2em] px-4 py-1.5 rounded-full bg-gray-900/80 text-violet-300 border border-violet-500/20 shadow-[0_0_15px_rgba(139,92,246,0.15)] backdrop-blur-sm transition-all duration-300";
+        statePrompt.textContent = "Tap orb or button to start";
+        orbIcon.className = "fa-solid fa-microphone text-3xl text-white opacity-80 group-hover:opacity-100 transition-opacity";
         wave.className = "wave-container mb-2 invisible";
     } else if (state === "listening") {
         stateTag.textContent = "Listening";
-        stateTag.className = "text-xs font-semibold uppercase tracking-widest px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
-        statePrompt.textContent = "Talk now, I'm listening...";
-        orbIcon.className = "fa-solid fa-waveform text-3xl text-white animate-pulse";
+        stateTag.className = "text-[10px] font-bold uppercase tracking-[0.2em] px-4 py-1.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-[0_0_15px_rgba(16,185,129,0.15)] backdrop-blur-sm transition-all duration-300";
+        statePrompt.textContent = "Speak now, I'm listening...";
+        orbIcon.className = "fa-solid fa-waveform text-3xl text-white animate-pulse shadow-[0_0_15px_rgba(255,255,255,0.5)] rounded-full";
         wave.className = "wave-container mb-2 listening";
     } else if (state === "thinking") {
-        stateTag.textContent = "SHREY-AVA Thinking";
-        stateTag.className = "text-xs font-semibold uppercase tracking-widest px-3 py-1 rounded-full bg-pink-500/10 text-pink-400 border border-pink-500/20";
+        stateTag.textContent = "Thinking";
+        stateTag.className = "text-[10px] font-bold uppercase tracking-[0.2em] px-4 py-1.5 rounded-full bg-fuchsia-500/10 text-fuchsia-400 border border-fuchsia-500/20 shadow-[0_0_15px_rgba(217,70,239,0.15)] backdrop-blur-sm transition-all duration-300";
         statePrompt.textContent = "Processing speech...";
         orbIcon.className = "fa-solid fa-circle-notch text-3xl text-white animate-spin";
         wave.className = "wave-container mb-2 invisible";
     } else if (state === "speaking") {
-        stateTag.textContent = "SHREY-AVA Speaking";
-        stateTag.className = "text-xs font-semibold uppercase tracking-widest px-3 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20";
-        statePrompt.textContent = "Speaking response...";
-        orbIcon.className = "fa-solid fa-volume-high text-3xl text-white";
+        stateTag.textContent = "Speaking";
+        stateTag.className = "text-[10px] font-bold uppercase tracking-[0.2em] px-4 py-1.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 shadow-[0_0_15px_rgba(59,130,246,0.15)] backdrop-blur-sm transition-all duration-300";
+        statePrompt.textContent = "Replying...";
+        orbIcon.className = "fa-solid fa-volume-high text-3xl text-white animate-pulse";
         wave.className = "wave-container mb-2 speaking";
     }
 }
@@ -613,8 +614,8 @@ function appendUserMessage(text) {
     bubble.className = "flex justify-end gap-3 max-w-full animate-fade-in";
     bubble.innerHTML = `
         <div class="flex flex-col items-end max-w-[85%]">
-            <span class="text-[10px] text-gray-500 mb-1 font-semibold pr-1">YOU</span>
-            <div class="px-4 py-3 rounded-2xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-sm font-medium text-white shadow-md shadow-violet-600/10 rounded-tr-none">
+            <span class="text-[10px] text-violet-400/80 mb-1 font-bold pr-1 uppercase tracking-widest">You</span>
+            <div class="px-5 py-3.5 rounded-[1.25rem] bg-gradient-to-tr from-violet-600 to-fuchsia-600 text-sm font-medium text-white shadow-[0_5px_15px_-3px_rgba(167,139,250,0.3)] rounded-tr-sm border border-fuchsia-400/20 backdrop-blur-sm">
                 ${escapeHTML(text)}
             </div>
         </div>
@@ -628,15 +629,15 @@ function prepareAssistantBubble() {
     currentAssistantBubble = document.createElement("div");
     currentAssistantBubble.className = "flex gap-3 max-w-full animate-fade-in";
     currentAssistantBubble.innerHTML = `
-        <div class="h-8 w-8 rounded-lg bg-violet-500/10 flex items-center justify-center text-violet-400 shrink-0 border border-violet-500/20">
-            <i class="fa-solid fa-robot text-sm"></i>
+        <div class="h-10 w-10 rounded-2xl bg-gradient-to-br from-violet-500/20 to-fuchsia-500/20 flex items-center justify-center text-fuchsia-400 shrink-0 border border-fuchsia-500/30 shadow-inner mt-4 group">
+            <i class="fa-solid fa-wand-magic-sparkles text-sm group-hover:scale-110 transition-transform"></i>
         </div>
-        <div class="flex flex-col max-w-[80%]">
-            <span class="text-[10px] text-gray-500 mb-1 font-semibold pl-1">SHREY-AVA</span>
-            <div id="latest-assistant-response" class="px-4 py-3 rounded-2xl bg-gray-900 border border-gray-800 text-sm text-gray-100 rounded-tl-none font-medium leading-relaxed">
-                <span class="flex items-center gap-1.5 text-gray-400">
-                    <i class="fa-solid fa-circle-notch animate-spin text-violet-400"></i>
-                    SHREY-AVA is responding...
+        <div class="flex flex-col max-w-[85%]">
+            <span class="text-[10px] text-fuchsia-400/80 mb-1 font-bold pl-1 uppercase tracking-widest">SHREY-AVA</span>
+            <div id="latest-assistant-response" class="px-5 py-4 rounded-[1.25rem] bg-gray-900/80 border border-gray-700/50 text-sm text-gray-200 rounded-tl-sm font-medium leading-relaxed backdrop-blur-md shadow-inner">
+                <span class="flex items-center gap-2 text-violet-400">
+                    <i class="fa-solid fa-circle-notch animate-spin text-fuchsia-400"></i>
+                    Thinking...
                 </span>
             </div>
         </div>

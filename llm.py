@@ -2,6 +2,14 @@ import os
 import json
 from google import genai
 import ollama
+from google.cloud import discoveryengine_v1
+import asyncio
+from google.protobuf.json_format import MessageToDict
+import os
+
+# print("PWD:", os.getcwd())
+# print("GOOGLE_APPLICATION_CREDENTIALS:", os.getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+# print("EXISTS:", os.path.exists(os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")))
 
 class LLMProvider:
     def __init__(self):
@@ -9,10 +17,86 @@ class LLMProvider:
         LLM Orchestrator supporting cloud Gemini and local Ollama.
         """
         self.provider = os.getenv("LLM_PROVIDER", "gemini").lower().strip()
-        self.gemini_model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
+        self.gemini_model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
         self.ollama_model_name = os.getenv("OLLAMA_MODEL", "llama3:latest").strip()
         self.client = None
         self.conversations = {}
+        self.project_id = "sok-dcs-dev"
+        self.location = "global"
+        self.data_store_id = "vaahan-datastore_1772477224704_gcs_store"       
+
+
+    def search_knowledge_base(self, query: str):
+        try:
+            client = discoveryengine_v1.SearchServiceClient()
+
+            serving_config = (
+                f"projects/{self.project_id}"
+                f"/locations/{self.location}"
+                f"/collections/default_collection"
+                f"/dataStores/{self.data_store_id}"
+                f"/servingConfigs/default_search"
+            )
+
+            request = discoveryengine_v1.SearchRequest(
+                serving_config=serving_config,
+                query=query,
+                page_size=8,
+            )
+
+            response = client.search(request=request)
+
+            docs = []
+
+            for result in response.results:
+                try:
+                    doc = result.document
+
+                    data = MessageToDict(doc._pb)
+
+                    derived = data.get("derivedStructData", {})
+
+                    title = derived.get("title", "")
+                    link = derived.get("link", "")
+
+                    answers = derived.get("extractive_answers", [])
+
+                    if not answers:
+                        answers = derived.get("extractiveAnswers", [])
+
+                    for answer in answers:
+                        content = answer.get("content", "")
+
+                        if content:
+                            docs.append(
+                                f"""
+                            DOCUMENT
+
+                            Source: {title}
+
+                            Relevant Information:
+                            {content}
+
+                            Reference:
+                            {link}
+                            """
+                            )
+
+                except Exception as e:
+                    print(f"Document parse error: {e}")
+
+            context = "\n\n".join(docs)
+
+            print("=" * 80)
+            print("FINAL KB CONTEXT")
+            print(context)
+            print("=" * 80)
+
+            return context
+
+        except Exception as e:
+            print(f"Datastore Error: {e}")
+            return ""
 
     def get_history(self, session_id):
         if session_id not in self.conversations:
@@ -24,9 +108,9 @@ class LLMProvider:
             return
         history = self.get_history(session_id)
         history.append({"role": role, "content": text})
-        # Keep last 20 messages
-        if len(history) > 20:
-            self.conversations[session_id] = history[-20:]
+        # Keep last 8 messages
+        if len(history) > 8:
+            self.conversations[session_id] = history[-8:]
 
     def initialize_client(self):
         if self.provider == "gemini" and self.client is None:
@@ -134,7 +218,36 @@ Do NOT use JSON. Only text starting with the emotion tag.
                 raise ValueError("Gemini API client is not initialized. Please check your API key.")
                 
             formatted_history = "\n".join([f"{msg['role'].capitalize()}: {msg['content']}" for msg in history[:-1]])
-            gemini_prompt = f"{system_prompt}\n\nConversation History:\n{formatted_history}\n\nUser: {user_text}\nAssistant:"
+            # gemini_prompt = f"{system_prompt}\n\nConversation History:\n{formatted_history}\n\nUser: {user_text}\nAssistant:"            
+            kb_context = await asyncio.to_thread(
+                self.search_knowledge_base,
+                user_text
+            )
+            print("\nKB FOUND:", bool(kb_context))
+            print("QUERY:", user_text)
+            kb_found = bool(kb_context and kb_context.strip())
+
+            if not kb_found:
+                kb_context = ""
+
+            gemini_prompt = f"""
+            You are Vaahan AI Copilot.
+
+            Use the Knowledge Base Context when it is relevant to the user's question.
+
+            If the context contains information needed to answer the question,
+            prioritize it.
+
+            If the context is unrelated or insufficient,
+            use your general knowledge and clearly distinguish that the answer
+            was not found in the knowledge base.
+
+            Knowledge Base Context:
+            {kb_context}
+
+            User Question:
+            {user_text}
+            """
             
             # Use standard async streaming for low latency (< 1s TTFT) with Gemini
             response_stream = await self.client.aio.models.generate_content_stream(
@@ -182,11 +295,64 @@ Do NOT use JSON. Only text starting with the emotion tag.
                     yield {"text": chunk.text, "emotion": emotion, "intensity": intensity}
             
             full_reply.append({"response": full_text, "emotion": emotion, "intensity": intensity})
+            if (
+                kb_found
+                and (
+                    "don't have" in full_text.lower()
+                    or "knowledge base" in full_text.lower()
+                    or "check the brochure" in full_text.lower()
+                )
+            ):
+                print("⚠️ RAG FAILURE DETECTED")
                 
         else:
             # Ollama streaming
             async_client = ollama.AsyncClient()
-            messages = [{"role": "system", "content": system_prompt}]
+            
+            kb_context = await asyncio.to_thread(
+                self.search_knowledge_base,
+                user_text
+            )
+
+            kb_found = bool(kb_context and kb_context.strip())
+
+            if not kb_found:
+                kb_context = ""
+
+            messages = [{
+                "role": "system",
+                "content": f"""
+            {system_prompt}
+
+            MODE: {"KB" if kb_found else "GENERAL"}
+
+            You are Vaahan AI Copilot.
+
+            Rules:
+
+            1. The Knowledge Base is the source of truth.
+            2. Extract relevant facts from the KB first.
+            3. Answer ONLY using those facts.
+            4. If facts exist in KB, NEVER say:
+            - I don't know
+            - Information unavailable
+            - Check the brochure
+            - Visit the website
+            - I don't have that information
+
+            5. Only use general knowledge if KB is empty.
+            6. Keep answers under 2 sentences.
+
+            <knowledge_base>
+            {kb_context}
+            </knowledge_base>
+
+            <question>
+            {user_text}
+            </question>
+            """
+            }]
+            
             for msg in history:
                 messages.append({"role": "user" if msg["role"] == "user" else "assistant", "content": msg["content"]})
                 

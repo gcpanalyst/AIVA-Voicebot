@@ -96,10 +96,10 @@ By default, the server will download the required speech-to-text model on the fi
 
 ```bash
 # Pre-download the default MLX Whisper model (~1.6 GB)
-huggingface-cli download mlx-community/whisper-large-v3-turbo
+hf download mlx-community/whisper-large-v3-turbo
 
 # If you configure STT_PROVIDER="seamless" in your .env, download this instead:
-huggingface-cli download ai4bharat/indic-seamless
+hf download ai4bharat/indic-seamless
 ```
 
 ---
@@ -172,3 +172,87 @@ Once the server is running on `http://127.0.0.1:8000`, open your web browser to 
 - **VAD Trimming**: Removes silence leading up to speech, preventing Whisper from trying to transcribe silent frames or background hum.
 - **Robust Fallback**: If regional language synthesis faces a network issue or missing character script, the synthesis engine gracefully falls back to a neutral `en-IN-NeerjaNeural` Indian-English voice instead of throwing errors or hanging.
 
+
+------------------------------------------------------------------------------------------------------------------
+
+Run these commands in **two separate terminals**.
+
+### Terminal 1 — Start FastAPI with CUDA 12 libs
+
+```bash
+export LD_LIBRARY_PATH=/usr/local/lib/ollama/cuda_v12:$LD_LIBRARY_PATH
+
+uvicorn server:app \
+  --host 0.0.0.0 \
+  --port 8000
+```
+
+Verify:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+Expected:
+
+```json
+{"status":"ok"}
+```
+
+---
+
+### Terminal 2 — Start Cloudflare Tunnel
+
+```bash
+cd ~/voice-bot-local
+
+./cloudflared tunnel --url http://localhost:8000
+```
+
+You'll get something like:
+
+```text
+https://random-name.trycloudflare.com
+```
+
+Open that URL in your browser.
+
+---
+
+### One-line version
+
+If you want to start the server with the CUDA 12 path in a single command:
+
+```bash
+LD_LIBRARY_PATH=/usr/local/lib/ollama/cuda_v12:$LD_LIBRARY_PATH \
+uvicorn server:app --host 0.0.0.0 --port 8000
+```
+
+---
+
+### Before testing speech
+
+Confirm the CUDA library is visible:
+
+```bash
+ls /usr/local/lib/ollama/cuda_v12/libcublas.so.12
+```
+
+and check the server starts without errors.
+
+If STT still throws `libcublas.so.12` after setting `LD_LIBRARY_PATH`, run:
+
+```bash
+LD_LIBRARY_PATH=/usr/local/lib/ollama/cuda_v12:$LD_LIBRARY_PATH \
+python -c "
+import numpy as np
+from faster_whisper import WhisperModel
+
+m = WhisperModel('small', device='cuda', compute_type='float16')
+audio = np.random.randn(32000).astype(np.float32) * 0.01
+segments, info = m.transcribe(audio, language='en')
+print('SUCCESS')
+"
+```
+
+and paste the output. That will tell us whether the CUDA library path fix is taking effect. 🚀

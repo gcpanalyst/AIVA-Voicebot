@@ -3,37 +3,59 @@ import time
 import io
 import numpy as np
 import torch
-import torchaudio
 import pydub
 import static_ffmpeg
-import mlx_whisper
+from faster_whisper import WhisperModel
 import silero_vad
 import threading
+import os
+import traceback
 
+cuda_paths = [
+    "/usr/local/cuda/lib64",
+    "/usr/lib/x86_64-linux-gnu",
+]
+
+for p in cuda_paths:
+    if os.path.exists(p):
+        os.environ["LD_LIBRARY_PATH"] = (
+            p + ":" + os.environ.get("LD_LIBRARY_PATH", "")
+        )
 # Resolve and bind portable FFmpeg to PATH for pydub in-memory decoding
 static_ffmpeg.add_paths()
 import shutil
 pydub.AudioSegment.converter = shutil.which("ffmpeg")
 
 class SpeechToText:
-    def __init__(self, model_id="mlx-community/whisper-large-v3-turbo"):
-        """
-        Extremely Fast Apple Silicon MLX Whisper with Native hardware acceleration
-        """
-        self.model_id = model_id
-        self._lock = threading.Lock()
-        print(f"Loading MLX Whisper model '{self.model_id}' on Apple Silicon (M4 Pro GPU)...")
+    def __init__(self):
         start_time = time.time()
-        
-        # Warm up MLX model instantly on startup using empty/silent frames
-        self.vad_model = silero_vad.load_silero_vad(onnx=True)
-        
-        # Warmup transcription in-memory to speed up the first real spoken transcription turn (<100ms)
-        warmup_audio = np.random.randn(16000).astype(np.float32) * 0.001
-        mlx_whisper.transcribe(warmup_audio, path_or_hf_repo=self.model_id)
-        
-        print(f"✅ MLX Whisper and VAD warmed up and loaded in {time.time() - start_time:.2f}s")
 
+        self._lock = threading.Lock()
+
+        print("Loading Faster-Whisper on NVIDIA L4...")
+
+        self.vad_model = silero_vad.load_silero_vad(onnx=True)
+
+        self.model = WhisperModel(
+            "small",
+            device="cuda",
+            compute_type="float16"
+        )
+        warmup_audio = np.zeros(16000, dtype=np.float32)
+
+        try:
+            segments, _ = self.model.transcribe(
+                warmup_audio,
+                beam_size=1
+            )
+            list(segments)
+        except:
+            pass
+
+        print(
+            f"✅ Faster-Whisper + Silero loaded in "
+            f"{time.time() - start_time:.2f}s"
+        )
     def transcribe(self, audio_bytes, language=None):
         """
         Transcribe audio directly in-memory from bytes utilizing MLX & Silero VAD on M4 Pro.
@@ -74,28 +96,38 @@ class SpeechToText:
                     "language": "en"
                 }
                 
-            print(f"VAD speech detected. Transcribing with MLX Whisper...")
+            print("VAD speech detected. Transcribing with Faster-Whisper...")
             
             # Add padding to VAD timestamps to prevent clipping the first/last words (0.2s = 3200 samples)
             padding = 3200
             start = max(0, speech_timestamps[0]["start"] - padding)
             end = min(len(samples), speech_timestamps[-1]["end"] + padding)
             samples = samples[start:end]
+            samples = samples.astype(np.float32)
             
             # Use threading Lock to ensure GPU inference is thread-safe across multiple concurrent WebSocket clients
             with self._lock:
                 # Run M4 Pro GPU accelerated MLX Whisper transcription
-                result = mlx_whisper.transcribe(
+                print("=" * 50)
+                print("dtype:", samples.dtype)
+                print("shape:", samples.shape)
+                print("min:", np.min(samples))
+                print("max:", np.max(samples))
+                print("nan:", np.isnan(samples).any())
+                print("inf:", np.isinf(samples).any())
+                print("contiguous:", samples.flags["C_CONTIGUOUS"])
+
+                samples = np.ascontiguousarray(samples, dtype=np.float32)
+                segments, info = self.model.transcribe(
                     samples,
-                    path_or_hf_repo=self.model_id,
-                    language=language,
-                    condition_on_previous_text=False,
-                    initial_prompt="नमस्ते, आप कैसे हैं? Hello, how are you?",
-                    no_speech_threshold=0.4
+                    language="en",   # test
+                    beam_size=1,
+                    vad_filter=False,
+                    condition_on_previous_text=False
                 )
-            
-            text = result.get("text", "").strip()
-            language_detected = result.get("language", "en")
+
+            text = "".join(segment.text for segment in segments).strip()
+            language_detected = info.language
             
             # Filter out common Whisper hallucination artifacts
             hallucinations = ["Thank you.", "Thank you", "Ammen", "Subtitles by", "Ammen.", "Thank you for watching"]
@@ -110,7 +142,7 @@ class SpeechToText:
             }
             
         except Exception as e:
-            print(f"STT Inference Error: {e}")
+            traceback.print_exc()
             return {"text": "", "language": "en"}
 
 

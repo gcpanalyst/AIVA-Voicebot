@@ -33,7 +33,8 @@ async def lifespan(app: FastAPI):
     else:
         print("Using MLX Whisper STT...")
         from stt import SpeechToText
-        stt_model = SpeechToText(model_id="mlx-community/whisper-large-v3-turbo")
+        # stt_model = SpeechToText(model_id="mlx-community/whisper-large-v3-turbo")
+        stt_model = SpeechToText()
     
     # 2. Load and initialize LLM Provider Client
     from llm import LLMProvider
@@ -89,6 +90,9 @@ async def root():
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+@app.get("/ping")
+async def ping():
+    return {"message": "pong"}
 # ------------------------
 # Streaming TTS Handler
 # ------------------------

@@ -235,8 +235,12 @@ async def websocket_endpoint(ws: WebSocket):
                 })
             except asyncio.CancelledError:
                 print("Task cancelled. Stopping TTS generator...")
+
+                tts_handler.queue.put_nowait(None)
+
                 tts_handler.generate_task.cancel()
                 tts_handler.send_task.cancel()
+
                 raise
 
         except asyncio.CancelledError:
@@ -253,16 +257,38 @@ async def websocket_endpoint(ws: WebSocket):
             data = await ws.receive_text()
 
             # Cancel ongoing generation if a new message comes in (concurrency fix)
+            
+
+            payload = json.loads(data)
+            payload_type = payload.get("type", "text")
+
+            # Explicit barge-in interrupt
+            if payload_type == "interrupt":
+                print("BARGE-IN INTERRUPT")
+
+                if current_task and not current_task.done():
+                    current_task.cancel()
+
+                await ws.send_json({
+                    "type": "interrupt"
+                })
+
+                continue
+
+            # Only cancel when a NEW user request arrives
             if current_task and not current_task.done():
                 print("Interrupting current generation...")
+
+                await ws.send_json({
+                    "type": "interrupt"
+                })
+
                 current_task.cancel()
+
                 try:
                     await current_task
                 except asyncio.CancelledError:
                     pass
-
-            payload = json.loads(data)
-            payload_type = payload.get("type", "text")
 
             user_text = ""
             language = "en"

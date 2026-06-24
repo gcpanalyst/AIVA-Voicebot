@@ -191,7 +191,11 @@ function setupWebSocket() {
             setUIState("speaking");
             appendAssistantChunk(data.text);
         } else if (data.type === "audio_chunk") {
-            console.log("AUDIO CHUNK RECEIVED");
+
+            if (isListeningEnabled && !mediaRecorder) {
+                startListening();   // keep mic alive while speaking
+            }
+        
             setUIState("speaking");
             queueAudioChunk(data.audio, data.format || "wav", data.text);
         } else if (data.type === "done") {
@@ -326,27 +330,47 @@ async function startListening() {
         const bufferLength = analyser.frequencyBinCount;
         const dataArray = new Uint8Array(bufferLength);
         
-        const threshold = 12; // Volume threshold (0-255)
+        const threshold = 30; // Volume threshold (0-255)
         const silenceDelay = 300; // 300 milliseconds of silence for faster response (was 450)
         
         mediaRecorder.start();
         
         function checkAudio() {
-            if (!isListeningEnabled || appState !== "listening") {
+            if (!isListeningEnabled) {
                 return;
             }
             
-            analyser.getByteFrequencyData(dataArray);
+            analyser.getByteTimeDomainData(dataArray);
             let sum = 0;
             for (let i = 0; i < bufferLength; i++) {
                 sum += dataArray[i];
             }
             let average = sum / bufferLength;
+            let sumSquares = 0;
+
+            for (let i = 0; i < bufferLength; i++) {
+                const normalized = (dataArray[i] - 128) / 128;
+                sumSquares += normalized * normalized;
+            }
+
+            const rms = Math.sqrt(sumSquares / bufferLength);
+
+            if (rms > 0.03){
+
+                if (appState === "speaking") {
+                    console.log("BARGE IN");
             
-            if (average > threshold) {
+                    stopAllSpeech();
+            
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({
+                            type: "interrupt"
+                        }));
+                    }
+                }
+            
                 if (!speechDetected) {
                     speechDetected = true;
-                    console.log("Speech detected...");
                 }
                 if (silenceTimer) {
                     clearTimeout(silenceTimer);

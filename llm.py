@@ -1,15 +1,18 @@
 import os
 import json
+import traceback
 from google import genai
 import ollama
 from google.cloud import discoveryengine_v1
 import asyncio
 from google.protobuf.json_format import MessageToDict
 import os
-
+from web_search import WebSearchService
+import traceback
 # print("PWD:", os.getcwd())
 # print("GOOGLE_APPLICATION_CREDENTIALS:", os.getenv("GOOGLE_APPLICATION_CREDENTIALS"))
 # print("EXISTS:", os.path.exists(os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")))
+
 
 class LLMProvider:
     def __init__(self):
@@ -23,7 +26,8 @@ class LLMProvider:
         self.conversations = {}
         self.project_id = "sok-dcs-dev"
         self.location = "global"
-        self.data_store_id = "vaahan-datastore_1772477224704_gcs_store"       
+        self.data_store_id = "vaahan-datastore_1772477224704_gcs_store"   
+        self.web_search = WebSearchService()    
 
 
     def search_knowledge_base(self, query: str):
@@ -97,6 +101,51 @@ class LLMProvider:
         except Exception as e:
             print(f"Datastore Error: {e}")
             return ""
+
+    async def retrieve_context(self, query):
+
+        kb_context = await asyncio.to_thread(
+            self.search_knowledge_base,
+            query
+        )
+
+        if kb_context and kb_context.strip():
+
+            print("✅ KB MODE")
+
+            return {
+                "source": "kb",
+                "context": kb_context
+            }
+
+        print("🌐 KB Empty -> Searching Web")
+
+        web_context = ""
+
+        try:
+            web_context = await asyncio.wait_for(
+                self.web_search.search(query),
+                timeout=10
+            )
+
+        except Exception as e:
+            print("Web Search Error:", repr(e))
+
+        if web_context and web_context.strip():
+
+            print("🌐 WEB MODE")
+
+            return {
+                "source": "web",
+                "context": web_context
+            }
+
+        print("🧠 MODEL KNOWLEDGE MODE")
+
+        return {
+            "source": "none",
+            "context": ""
+        }
 
     def get_history(self, session_id):
         if session_id not in self.conversations:
@@ -219,34 +268,48 @@ Do NOT use JSON. Only text starting with the emotion tag.
                 
             formatted_history = "\n".join([f"{msg['role'].capitalize()}: {msg['content']}" for msg in history[:-1]])
             # gemini_prompt = f"{system_prompt}\n\nConversation History:\n{formatted_history}\n\nUser: {user_text}\nAssistant:"            
-            kb_context = await asyncio.to_thread(
-                self.search_knowledge_base,
-                user_text
-            )
-            print("\nKB FOUND:", bool(kb_context))
-            print("QUERY:", user_text)
-            kb_found = bool(kb_context and kb_context.strip())
+            retrieval = await self.retrieve_context(user_text)
 
-            if not kb_found:
-                kb_context = ""
+            if retrieval["source"] == "kb":
+                print("✅ KB MODE")
+            else:
+                print("🌐 WEB MODE")
+
+            context_source = retrieval["source"]
+            retrieved_context = retrieval["context"]
+
+            print("SOURCE:", context_source)
+            print("QUERY:", user_text)
 
             gemini_prompt = f"""
             You are Vaahan AI Copilot.
 
-            Use the Knowledge Base Context when it is relevant to the user's question.
+            SOURCE:
+            {context_source}
 
-            If the context contains information needed to answer the question,
-            prioritize it.
+            Retrieved Context:
+            {retrieved_context}
 
-            If the context is unrelated or insufficient,
-            use your general knowledge and clearly distinguish that the answer
-            was not found in the knowledge base.
+            Conversation:
+            {formatted_history}
 
-            Knowledge Base Context:
-            {kb_context}
-
-            User Question:
+            User:
             {user_text}
+
+            Instructions:
+
+            If SOURCE=kb
+            prioritize KB facts.
+
+            2. If SOURCE=web:
+            answer using retrieved web content.
+
+            3. If context is insufficient:
+            use your own knowledge.
+
+            4. Never mention internal retrieval systems.
+
+            5. Keep responses concise for voice interaction.
             """
             
             # Use standard async streaming for low latency (< 1s TTFT) with Gemini
@@ -296,7 +359,7 @@ Do NOT use JSON. Only text starting with the emotion tag.
             
             full_reply.append({"response": full_text, "emotion": emotion, "intensity": intensity})
             if (
-                kb_found
+                context_source == "kb"
                 and (
                     "don't have" in full_text.lower()
                     or "knowledge base" in full_text.lower()
@@ -309,48 +372,74 @@ Do NOT use JSON. Only text starting with the emotion tag.
             # Ollama streaming
             async_client = ollama.AsyncClient()
             
-            kb_context = await asyncio.to_thread(
-                self.search_knowledge_base,
-                user_text
-            )
+            retrieval = await self.retrieve_context(user_text)
+            if retrieval["source"] == "kb":
+                print("✅ KB MODE")
+            else:
+                print("🌐 WEB MODE")
+            print("=" * 80)
+            print("SOURCE:", retrieval["source"])
+            print("CONTEXT LENGTH:", len(retrieval["context"]))
+            print("=" * 80)
 
-            kb_found = bool(kb_context and kb_context.strip())
-
-            if not kb_found:
-                kb_context = ""
+            context_source = retrieval["source"]
+            retrieved_context = retrieval["context"]
 
             messages = [{
                 "role": "system",
                 "content": f"""
             {system_prompt}
 
-            MODE: {"KB" if kb_found else "GENERAL"}
-
-            You are Vaahan AI Copilot.
-
-            Rules:
-
-            1. The Knowledge Base is the source of truth.
-            2. Extract relevant facts from the KB first.
-            3. Answer ONLY using those facts.
-            4. If facts exist in KB, NEVER say:
-            - I don't know
-            - Information unavailable
-            - Check the brochure
-            - Visit the website
-            - I don't have that information
-
-            5. Only use general knowledge if KB is empty.
-            6. Keep answers under 2 sentences.
+            <source>
+            {context_source}
+            </source>
 
             <knowledge_base>
-            {kb_context}
+            {retrieved_context}
             </knowledge_base>
 
             <question>
             {user_text}
             </question>
-            """
+
+            Rules:
+
+            1. If SOURCE=kb:
+            Use KB facts as truth.
+
+            2. If SOURCE=web:
+            Use web information.
+
+            3. If SOURCE=none:
+            Use general model knowledge.
+
+            4. Never mention:
+            - knowledge base
+            - web search
+            - retrieved context
+            - internal systems
+
+            5. Keep responses conversational.
+
+            6. Maximum 3 short sentences.
+
+            7. Mostly focus on india untilll user mentioaned any country name. So the prices and rates should be in rupees and the information should be relevant to India.
+
+            If SOURCE=kb:
+
+            The answer exists in the KB.
+
+            You MUST answer using KB facts.
+
+            Never say:
+            - I don't know
+            - Information unavailable
+            - Check the brochure
+            - Visit the website
+
+            If relevant information exists in KB,
+            you are forbidden from ignoring it.
+                        """
             }]
             
             for msg in history:

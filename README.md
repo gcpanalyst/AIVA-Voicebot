@@ -19,7 +19,7 @@ ollama --version
 Recommended:
 
 ```bash
-ollama pull gemma3:12b
+ollama pull coreworxlab/caal-ministral:latest
 ```
 
 Or lightweight:

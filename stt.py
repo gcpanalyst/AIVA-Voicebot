@@ -119,8 +119,7 @@ class SpeechToText:
 
                 samples = np.ascontiguousarray(samples, dtype=np.float32)
                 segments, info = self.model.transcribe(
-                    samples,
-                    language="en",   # test
+                    samples,  # test
                     beam_size=1,
                     vad_filter=False,
                     condition_on_previous_text=False

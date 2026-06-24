@@ -118,7 +118,7 @@ class StreamingTTSHandler:
                 self.send_queue.put_nowait(None)
                 break
                 
-            sentence, emotion, intensity = item
+            sentence = item
             
             # Remove emojis before synthesizing
             sentence_stripped = emoji_pattern.sub('', sentence).strip()
@@ -130,11 +130,9 @@ class StreamingTTSHandler:
             print(f"Queueing concurrent TTS task ({self.language}): '{sentence_stripped}'")
             # Start generation concurrently without waiting for the previous one to finish!
             task = asyncio.create_task(
-                tts_engine.generate_speech_edge(
-                    sentence_stripped,
-                    self.language,
-                    emotion=emotion,
-                    intensity=intensity
+                tts_engine.generate_speech(
+                    text=sentence_stripped,
+                    language=self.language
                 )
             )
             # Put the future into the send queue to maintain chronological order
@@ -162,7 +160,7 @@ class StreamingTTSHandler:
                 })
             self.send_queue.task_done()
 
-    async def handle_chunk(self, text_chunk: str, emotion: str = "neutral", intensity: int = 5):
+    async def handle_chunk(self, text_chunk: str):
         self.buffer += text_chunk
         while True:
             match = self.sentence_pattern.search(self.buffer)
@@ -170,12 +168,12 @@ class StreamingTTSHandler:
                 break
             sentence = match.group(1)
             self.buffer = self.buffer[match.end():]
-            self.queue.put_nowait((sentence, emotion, intensity))
+            self.queue.put_nowait(sentence)
 
-    async def finalize(self, emotion: str = "neutral", intensity: int = 5):
+    async def finalize(self):
         remaining = self.buffer.strip()
         if remaining:
-            self.queue.put_nowait((remaining, emotion, intensity))
+            self.queue.put_nowait(remaining)
         self.buffer = ""
         self.queue.put_nowait(None)  # Signal to stop the TTS tasks
         await self.generate_task
@@ -222,10 +220,10 @@ async def websocket_endpoint(ws: WebSocket):
                         "type": "chunk",
                         "text": text_chunk
                     })
-                    await tts_handler.handle_chunk(text_chunk, emotion=emotion, intensity=intensity)
+                    await tts_handler.handle_chunk(text_chunk)
                 
                 # Finalize remaining text in TTS handler
-                await tts_handler.finalize(emotion=last_emotion, intensity=last_intensity)
+                await tts_handler.finalize()
 
                 reply = "".join(full_reply)
                 print(f"BOT [{last_emotion} (Intensity: {last_intensity})]: {reply}")

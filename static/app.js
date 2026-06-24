@@ -63,7 +63,7 @@ function init() {
     setupWebSocket();
     setupSpeechRecognition();
     setupEventListeners();
-    
+
     // Attempt to unlock audio on first interaction
     document.body.addEventListener('click', unlockAudio, { once: true });
     document.body.addEventListener('touchstart', unlockAudio, { once: true });
@@ -80,18 +80,18 @@ let currentTypeState = null;
 
 function simulateTyping(text, duration) {
     if (!text) return;
-    
+
     if (typeInterval) clearInterval(typeInterval);
-    
+
     const chars = text.split('');
     const totalTime = duration && !isNaN(duration) && duration !== Infinity ? duration * 1000 : chars.length * 40;
-    const timePerChar = (totalTime * 0.95) / chars.length; 
-    
+    const timePerChar = (totalTime * 0.95) / chars.length;
+
     currentTypeState = {
         chars: chars,
         index: 0
     };
-    
+
     typeInterval = setInterval(() => {
         if (currentTypeState.index < currentTypeState.chars.length) {
             appendAssistantChunk(currentTypeState.chars[currentTypeState.index]);
@@ -113,37 +113,37 @@ function playNextAudioChunk() {
         }
         return;
     }
-    
+
     const chunk = audioQueue.shift();
     const b64Audio = typeof chunk === 'string' ? chunk : chunk.b64Audio;
     const format = typeof chunk === 'string' ? 'wav' : chunk.format;
     const text = typeof chunk === 'string' ? null : chunk.text;
-    
+
     if (activeAudio) {
         try {
             activeAudio.pause();
-        } catch (e) {}
+        } catch (e) { }
     }
-    
+
     const mimeType = format === "mp3" ? "audio/mpeg" : "audio/wav";
     const audioUrl = `data:${mimeType};base64,${b64Audio}`;
     activeAudio = new Audio(audioUrl);
-    
+
     activeAudio.onended = () => {
         activeAudio = null;
         playNextAudioChunk();
     };
-    
+
     activeAudio.onerror = (e) => {
         console.error("Audio playback error:", e);
         activeAudio = null;
         playNextAudioChunk();
     };
-    
+
     activeAudio.onplay = () => {
         // Text is already appended as chunks arrive
     };
-    
+
     activeAudio.play().catch(err => {
         console.error("Playback failed (likely autoplay policy):", err);
         activeAudio = null;
@@ -173,11 +173,11 @@ function setupWebSocket() {
 
     ws.onmessage = (event) => {
         const data = JSON.parse(event.data);
-        
+
         if (data.type === "status") {
             if (data.status === "thinking") {
                 setUIState("thinking");
-                
+
                 // Clear state from previous turns
                 isStreamFinished = false;
                 audioQueue = [];
@@ -195,10 +195,13 @@ function setupWebSocket() {
             if (isListeningEnabled && !mediaRecorder) {
                 startListening();   // keep mic alive while speaking
             }
-        
+
             setUIState("speaking");
             queueAudioChunk(data.audio, data.format || "wav", data.text);
         } else if (data.type === "done") {
+            if (data.source) {
+                setAssistantSource(data.source);
+            }
             isStreamFinished = true;
             if (audioQueue.length === 0 && !isPlayingAudioQueue) {
                 finishSpeakingCycle();
@@ -217,7 +220,7 @@ function setupWebSocket() {
         updateConnectionStatus("disconnected");
         enableControls(false);
         setUIState("idle");
-        
+
         // Attempt reconnection with exponential backoff (simplified here to 3s)
         console.log("Attempting to reconnect in 3 seconds...");
         setTimeout(() => {
@@ -268,30 +271,30 @@ function stopMediaRecorderAndContext() {
     if (mediaRecorder && mediaRecorder.state !== "inactive") {
         try {
             mediaRecorder.stop();
-        } catch (e) {}
+        } catch (e) { }
     }
     mediaRecorder = null;
     if (audioContext && audioContext.state !== "closed") {
         try {
             audioContext.close();
-        } catch (e) {}
+        } catch (e) { }
     }
     audioContext = null;
 }
 
 async function startListening() {
     if (!isListeningEnabled) return;
-    
+
     // Stop any existing recording/context first
     stopMediaRecorderAndContext();
-    
+
     setUIState("listening");
     audioChunks = [];
     speechDetected = false;
-    
+
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        
+
         let options = {};
         if (MediaRecorder.isTypeSupported('audio/webm')) {
             options = { mimeType: 'audio/webm' };
@@ -300,46 +303,46 @@ async function startListening() {
         } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
             options = { mimeType: 'audio/mp4' };
         }
-        
+
         mediaRecorder = new MediaRecorder(stream, options);
-        
+
         mediaRecorder.ondataavailable = (e) => {
             if (e.data && e.data.size > 0) {
                 audioChunks.push(e.data);
             }
         };
-        
+
         mediaRecorder.onstop = async () => {
             // Stop all tracks on the stream to release the mic
             stream.getTracks().forEach(track => track.stop());
-            
+
             // Only send if we actually recorded something and we are still in a state where we want to process it
             if (audioChunks.length > 0 && isListeningEnabled) {
                 const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType });
                 await sendAudioBlobToServer(audioBlob);
             }
         };
-        
+
         // Web Audio API VAD (Voice Activity Detection)
         audioContext = new (window.AudioContext || window.webkitAudioContext)();
         analyser = audioContext.createAnalyser();
         micSource = audioContext.createMediaStreamSource(stream);
         micSource.connect(analyser);
-        
+
         analyser.fftSize = 512;
         const bufferLength = analyser.frequencyBinCount;
         const dataArray = new Uint8Array(bufferLength);
-        
+
         const threshold = 30; // Volume threshold (0-255)
         const silenceDelay = 300; // 300 milliseconds of silence for faster response (was 450)
-        
+
         mediaRecorder.start();
-        
+
         function checkAudio() {
             if (!isListeningEnabled) {
                 return;
             }
-            
+
             analyser.getByteTimeDomainData(dataArray);
             let sum = 0;
             for (let i = 0; i < bufferLength; i++) {
@@ -355,20 +358,20 @@ async function startListening() {
 
             const rms = Math.sqrt(sumSquares / bufferLength);
 
-            if (rms > 0.03){
+            if (rms > 0.03) {
 
                 if (appState === "speaking") {
                     console.log("BARGE IN");
-            
+
                     stopAllSpeech();
-            
+
                     if (ws && ws.readyState === WebSocket.OPEN) {
                         ws.send(JSON.stringify({
                             type: "interrupt"
                         }));
                     }
                 }
-            
+
                 if (!speechDetected) {
                     speechDetected = true;
                 }
@@ -386,12 +389,12 @@ async function startListening() {
                     }, silenceDelay);
                 }
             }
-            
+
             animationFrameId = requestAnimationFrame(checkAudio);
         }
-        
+
         animationFrameId = requestAnimationFrame(checkAudio);
-        
+
     } catch (err) {
         console.error("Microphone access error:", err);
         appendSystemMessage("Microphone access denied or error: " + err.message);
@@ -416,12 +419,12 @@ function stopAllSpeech() {
     if (activeAudio) {
         try {
             activeAudio.pause();
-        } catch (e) {}
+        } catch (e) { }
         activeAudio = null;
     }
     isSpeaking = false;
     currentTextBuffer = "";
-    
+
     // Clear backend streaming audio queue states
     audioQueue = [];
     isPlayingAudioQueue = false;
@@ -433,10 +436,10 @@ function stopAllSpeech() {
 
 async function sendTextToServer(text) {
     if (!text.trim()) return;
-    
+
     // Explicitly try unlocking audio when they send text
     unlockAudio();
-    
+
     stopMediaRecorderAndContext();
     stopAllSpeech();
     isStreamFinished = false;
@@ -445,7 +448,7 @@ async function sendTextToServer(text) {
     const welcomeMsg = document.getElementById("welcome-msg");
     if (welcomeMsg) welcomeMsg.remove();
     appendUserMessage(text);
-    
+
     setUIState("thinking");
 
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -464,7 +467,7 @@ async function sendTextToServer(text) {
 async function sendAudioBlobToServer(audioBlob) {
     stopMediaRecorderAndContext();
     stopAllSpeech(); // Cancel any delayed speech
-    
+
     // Reset states for stream
     isStreamFinished = false;
 
@@ -476,7 +479,7 @@ async function sendAudioBlobToServer(audioBlob) {
     reader.onloadend = () => {
         const base64Data = reader.result.split(',')[1];
         if (ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ 
+            ws.send(JSON.stringify({
                 type: "audio",
                 audio: base64Data,
                 voice: selectedVoiceName
@@ -560,7 +563,7 @@ function setupEventListeners() {
                 chatInput.value = "";
             }
         });
-        
+
         // Also handle pressing Enter purely explicitly, just in case mobile keyboards cause issues
         chatInput.addEventListener("keydown", (e) => {
             if (e.key === "Enter") {
@@ -590,7 +593,7 @@ function enableControls(enabled) {
 function setUIState(state) {
     appState = state;
     orb.className = "voice-orb " + state + " flex items-center justify-center cursor-pointer";
-    
+
     // Remove welcome message on activity
     const welcomeMsg = document.getElementById("welcome-msg");
     if (welcomeMsg && state !== "idle") {
@@ -658,6 +661,7 @@ function prepareAssistantBubble() {
         </div>
         <div class="flex flex-col max-w-[85%]">
             <span class="text-[10px] text-fuchsia-400/80 mb-1 font-bold pl-1 uppercase tracking-widest">SHREY-AVA</span>
+            <div id="latest-assistant-source" class="hidden mb-3 inline-flex items-center gap-2 rounded-full border border-slate-700/70 bg-slate-950/60 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-300 shadow-[0_4px_20px_rgba(15,23,42,0.25)] backdrop-blur-sm"></div>
             <div id="latest-assistant-response" class="px-5 py-4 rounded-[1.25rem] bg-gray-900/80 border border-gray-700/50 text-sm text-gray-200 rounded-tl-sm font-medium leading-relaxed backdrop-blur-md shadow-inner">
                 <span class="flex items-center gap-2 text-violet-400">
                     <i class="fa-solid fa-circle-notch animate-spin text-fuchsia-400"></i>
@@ -672,13 +676,28 @@ function prepareAssistantBubble() {
 
 function appendAssistantChunk(textChunk) {
     if (!currentAssistantBubble) return;
-    
+
     currentAssistantText += textChunk;
     const responseBox = currentAssistantBubble.querySelector("#latest-assistant-response");
     if (responseBox) {
         responseBox.innerHTML = escapeHTML(currentAssistantText);
     }
     scrollToBottom();
+}
+
+function setAssistantSource(source) {
+    const sourceBadge = currentAssistantBubble?.querySelector("#latest-assistant-source");
+    if (!sourceBadge) return;
+
+    const labelMap = {
+        web: "🌐 Web Search (DDGS)",
+        kb: "🗄️ Datastore",
+        none: "🧠 Model Knowledge"
+    };
+
+    const label = labelMap[source] || source;
+    sourceBadge.textContent = label;
+    sourceBadge.classList.remove("hidden");
 }
 
 function appendSystemMessage(text) {

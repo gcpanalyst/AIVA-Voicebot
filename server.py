@@ -204,6 +204,7 @@ async def websocket_endpoint(ws: WebSocket):
             full_reply = []
             last_emotion = "neutral"
             last_intensity = 5
+            last_source = "none"
             tts_handler = StreamingTTSHandler(ws, language=language)
 
             try:
@@ -212,8 +213,10 @@ async def websocket_endpoint(ws: WebSocket):
                     text_chunk = chunk_data["text"]
                     emotion = chunk_data["emotion"]
                     intensity = chunk_data["intensity"]
+                    source = chunk_data.get("source", "none")
                     last_emotion = emotion
                     last_intensity = intensity
+                    last_source = source
                     
                     full_reply.append(text_chunk)
                     await ws.send_json({
@@ -231,7 +234,8 @@ async def websocket_endpoint(ws: WebSocket):
                 await ws.send_json({
                     "type": "done",
                     "text": reply,
-                    "audio": None
+                    "audio": None,
+                    "source": last_source
                 })
             except asyncio.CancelledError:
                 print("Task cancelled. Stopping TTS generator...")

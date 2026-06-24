@@ -435,16 +435,16 @@ Do NOT use JSON. Only text starting with the emotion tag.
                         text_to_yield_stripped = text_to_yield.lstrip()
                         if text_to_yield_stripped:
                             full_text += text_to_yield_stripped
-                            yield {"text": text_to_yield_stripped, "emotion": emotion, "intensity": intensity}
+                            yield {"text": text_to_yield_stripped, "emotion": emotion, "intensity": intensity, "source": context_source}
                         buffer = ""
                     elif len(buffer) > 30:
                         tag_parsed = True
                         full_text += buffer
-                        yield {"text": buffer, "emotion": emotion, "intensity": intensity}
+                        yield {"text": buffer, "emotion": emotion, "intensity": intensity, "source": context_source}
                         buffer = ""
                 else:
                     full_text += chunk.text
-                    yield {"text": chunk.text, "emotion": emotion, "intensity": intensity}
+                    yield {"text": chunk.text, "emotion": emotion, "intensity": intensity, "source": context_source}
             
             full_reply.append({"response": full_text, "emotion": emotion, "intensity": intensity})
             if (
@@ -578,16 +578,16 @@ Do NOT use JSON. Only text starting with the emotion tag.
                         text_to_yield_stripped = text_to_yield.lstrip()
                         if text_to_yield_stripped:
                             full_text += text_to_yield_stripped
-                            yield {"text": text_to_yield_stripped, "emotion": emotion, "intensity": intensity}
+                            yield {"text": text_to_yield_stripped, "emotion": emotion, "intensity": intensity, "source": context_source}
                         buffer = ""
                     elif len(buffer) > 30:
                         tag_parsed = True
                         full_text += buffer
-                        yield {"text": buffer, "emotion": emotion, "intensity": intensity}
+                        yield {"text": buffer, "emotion": emotion, "intensity": intensity, "source": context_source}
                         buffer = ""
                 else:
                     full_text += content
-                    yield {"text": content, "emotion": emotion, "intensity": intensity}
+                    yield {"text": content, "emotion": emotion, "intensity": intensity, "source": context_source}
             
             full_reply.append({"response": full_text, "emotion": emotion, "intensity": intensity})
 

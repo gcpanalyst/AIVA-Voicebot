@@ -29,7 +29,6 @@ class LLMProvider:
         self.data_store_id = "vaahan-datastore_1772477224704_gcs_store"   
         self.web_search = WebSearchService()    
 
-
     def search_knowledge_base(self, query: str):
         try:
             client = discoveryengine_v1.SearchServiceClient()
@@ -102,43 +101,99 @@ class LLMProvider:
             print(f"Datastore Error: {e}")
             return ""
 
-    async def retrieve_context(self, query):
+    async def retrieve_context(self, query: str):
 
-        kb_context = await asyncio.to_thread(
-            self.search_knowledge_base,
-            query
+        query_lower = query.lower().strip()
+
+        WEB_HINTS = [
+            "today",
+            "latest",
+            "current",
+            "news",
+            "weather",
+            "price",
+            "stock",
+            "score",
+            "match",
+            "live",
+            "breaking",
+            "recent"
+        ]
+
+        is_realtime = any(
+            keyword in query_lower
+            for keyword in WEB_HINTS
         )
 
-        if kb_context and kb_context.strip():
+        # Realtime queries → web directly
+        if is_realtime:
+            try:
+                print("🌐 REALTIME QUERY -> WEB")
 
-            print("✅ KB MODE")
+                web_context = await asyncio.wait_for(
+                    self.web_search.search(query),
+                    timeout=10
+                )
+
+                if web_context and web_context.strip():
+                    return {
+                        "source": "web",
+                        "context": web_context
+                    }
+
+            except Exception as e:
+                print("Web Search Error:", repr(e))
 
             return {
-                "source": "kb",
-                "context": kb_context
+                "source": "none",
+                "context": ""
             }
 
-        print("🌐 KB Empty -> Searching Web")
-
-        web_context = ""
-
+        # Run KB + Web in parallel
         try:
+        # only now search web
+            
+            kb_context = await asyncio.to_thread(
+                self.search_knowledge_base,
+                query
+            )
+
+            if kb_context and kb_context.strip():
+                return {
+                    "source": "kb",
+                    "context": kb_context
+                }
+
             web_context = await asyncio.wait_for(
                 self.web_search.search(query),
                 timeout=10
             )
 
-        except Exception as e:
-            print("Web Search Error:", repr(e))
+            if web_context and web_context.strip():
+                return {
+                    "source": "web",
+                    "context": web_context
+                }
 
-        if web_context and web_context.strip():
 
-            print("🌐 WEB MODE")
+            if kb_context and str(kb_context).strip():
+                print("✅ KB MODE")
 
-            return {
-                "source": "web",
-                "context": web_context
-            }
+                return {
+                    "source": "kb",
+                    "context": kb_context
+                }
+
+            if web_context and str(web_context).strip():
+                print("🌐 WEB MODE")
+
+                return {
+                    "source": "web",
+                    "context": web_context
+                }
+
+        except Exception:
+            traceback.print_exc()
 
         print("🧠 MODEL KNOWLEDGE MODE")
 
@@ -146,6 +201,30 @@ class LLMProvider:
             "source": "none",
             "context": ""
         }
+
+
+    
+    def should_retrieve(self, query: str) -> bool:
+        query = query.strip().lower()
+
+        conversational_prefixes = [
+            "hi",
+            "hello",
+            "hey",
+            "thanks",
+            "thank you",
+            "good morning",
+            "good afternoon",
+            "good evening",
+            "how are you",
+            "bye",
+            "goodbye",
+        ]
+
+        if any(query.startswith(p) for p in conversational_prefixes):
+            return False
+
+        return True
 
     def get_history(self, session_id):
         if session_id not in self.conversations:
@@ -268,12 +347,22 @@ Do NOT use JSON. Only text starting with the emotion tag.
                 
             formatted_history = "\n".join([f"{msg['role'].capitalize()}: {msg['content']}" for msg in history[:-1]])
             # gemini_prompt = f"{system_prompt}\n\nConversation History:\n{formatted_history}\n\nUser: {user_text}\nAssistant:"            
-            retrieval = await self.retrieve_context(user_text)
 
+            if self.should_retrieve(user_text):
+                retrieval = await self.retrieve_context(user_text)
+            else:
+                retrieval = {
+                    "source": "none",
+                    "context": ""
+                }
+
+            
             if retrieval["source"] == "kb":
                 print("✅ KB MODE")
-            else:
+            elif retrieval["source"] == "web":
                 print("🌐 WEB MODE")
+            else:
+                print("🧠 MODEL KNOWLEDGE MODE")
 
             context_source = retrieval["source"]
             retrieved_context = retrieval["context"]
@@ -372,11 +461,21 @@ Do NOT use JSON. Only text starting with the emotion tag.
             # Ollama streaming
             async_client = ollama.AsyncClient()
             
-            retrieval = await self.retrieve_context(user_text)
+            if self.should_retrieve(user_text):
+                retrieval = await self.retrieve_context(user_text)
+            else:
+                retrieval = {
+                    "source": "none",
+                    "context": ""
+                }
+            
             if retrieval["source"] == "kb":
                 print("✅ KB MODE")
-            else:
+            elif retrieval["source"] == "web":
                 print("🌐 WEB MODE")
+            else:
+                print("🧠 MODEL KNOWLEDGE MODE")
+
             print("=" * 80)
             print("SOURCE:", retrieval["source"])
             print("CONTEXT LENGTH:", len(retrieval["context"]))
